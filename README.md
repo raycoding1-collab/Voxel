@@ -16,6 +16,10 @@ npm test           # unit + determinism tests (vitest)
 
 ## Controls
 
+The screen starts clean: just the city. Move the mouse or tap and the controls
+fade in; they fade away again after 3 quiet seconds (tap again on a phone to put
+them away immediately).
+
 | | |
 |---|---|
 | Drag / scroll | take over the camera (the director resumes after 6 s idle) |
@@ -23,7 +27,7 @@ npm test           # unit + determinism tests (vitest)
 | `1`–`5` | speed 1× · 2× · 5× · 10× · 20× |
 | `N` | new city (random seed) |
 | `R` | restart this city |
-| `H` | hide all UI (clean screenshots) |
+| `H` | keep the UI hidden even when the mouse moves (clean screenshots) |
 | `F` | performance overlay |
 | Seed label | copies a link to this exact city |
 
@@ -42,8 +46,8 @@ npm test           # unit + determinism tests (vitest)
 
 On phones the app switches to a lighter profile automatically: a 192-voxel
 world, 2048 shadow map, fewer bloom levels and DOF taps, fewer cars and
-pedestrians, a wider lens in portrait, and a touch-first HUD (tap the city card
-to collapse it, the eye button hides the UI, tap anywhere to bring it back).
+pedestrians, a wider lens in portrait, and a touch-first HUD (tap to show or
+hide the controls, tap the city card to collapse it).
 
 Deploy: `npm run build:pages` writes the static site to `docs/`, which GitHub
 Pages serves from this branch.

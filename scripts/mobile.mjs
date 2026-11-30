@@ -24,12 +24,21 @@ await page.screenshot({ path: 'shots/phone-portrait.png' });
 // bar fits within the screen
 const bar = await page.evaluate(() => { const r = document.querySelector('.bar').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
 check('control bar fits', bar.l >= 0 && bar.r <= bar.w, JSON.stringify(bar));
-await page.tap('[data-k="hide"]');
-check('hide button hides UI', await page.evaluate(() => document.getElementById('ui').classList.contains('hidden')));
-await page.waitForTimeout(400);
+const idle = () => page.evaluate(() => document.getElementById('ui').classList.contains('idle'));
+check('starts with no controls showing', await idle());
 await page.touchscreen.tap(200, 400);
-await page.waitForTimeout(400);
-check('tap brings UI back', !(await page.evaluate(() => document.getElementById('ui').classList.contains('hidden'))));
+await page.waitForTimeout(300);
+check('tap shows controls', !(await idle()));
+await page.waitForTimeout(4500);
+check('controls fade after a few idle seconds', await idle());
+await page.evaluate(() => { window.__voxel.hud.idleAfter = 60; }); // the emulator is slow; keep them up while testing taps
+await page.touchscreen.tap(200, 400);
+await page.waitForTimeout(300);
+await page.touchscreen.tap(200, 400);
+await page.waitForTimeout(300);
+check('second tap hides them again', await idle());
+await page.touchscreen.tap(200, 400);
+await page.waitForTimeout(300);
 await page.tap('.stats');
 check('tap collapses stats', await page.evaluate(() => document.querySelector('.stats').classList.contains('collapsed')));
 await page.tap('.stats');

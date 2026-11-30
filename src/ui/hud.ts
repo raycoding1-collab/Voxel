@@ -9,7 +9,6 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
   dice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>',
-  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg>',
   restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
 };
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
@@ -35,15 +34,28 @@ export class Hud {
   private onDown = (e: PointerEvent) => { this.downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; };
   private onUp = (e: PointerEvent) => {
     const d = this.downAt;
-    if (!d || !this.root.classList.contains('hidden')) return;
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && performance.now() - d.t < 350) this.root.classList.remove('hidden');
+    this.downAt = null;
+    if (!d) return;
+    const tap = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && performance.now() - d.t < 350;
+    if (!tap) return;
+    if (this.isIdle()) this.wake();
+    else if (e.pointerType !== 'mouse') this.sleep();
   };
+  private onMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !this.downAt) this.wake(); };
+  /** Seconds of no activity before the controls fade away. */
+  idleAfter = 3;
+  /** Real time of the last user activity. */
+  private activity = -1e9;
+  private clockS = 0;
+  private hovering = false;
   private downAt: { x: number; y: number; t: number } | null = null;
 
   constructor(private sim: Simulation, private clock: FixedClock, name: string, private actions: HudActions, private perf: () => string, private canvas: HTMLCanvasElement, mobile = false) {
     this.root = document.getElementById('ui')!;
     this.root.classList.toggle('mobile', mobile);
     this.root.classList.remove('hidden');
+    this.root.classList.add('idle');
+    document.body.classList.add('ui-idle');
     this.root.innerHTML = `
       <div class="panel stats" data-k="stats">
         <div class="name">${name}</div>
@@ -63,16 +75,15 @@ export class Hud {
         <button data-k="seed" class="seed" title="Copy this city's seed"></button>
         <button data-k="new" title="New city (N)" aria-label="New city">${ICON.dice}</button>
         <button data-k="restart" title="Restart (R)" aria-label="Restart">${ICON.restart}</button>
-        <button data-k="hide" title="Hide UI (H) · tap anywhere to bring it back" aria-label="Hide interface">${ICON.eye}</button>
       </div>
       <div class="caption" data-k="caption"><div class="kicker" data-k="kicker"></div><div class="title" data-k="title"></div></div>
-      <div class="hint"><kbd>H</kbd> hide UI · <kbd>F</kbd> stats · drag to look around</div>
-      <div class="hint-touch" data-k="touchHint">Drag to look around · pinch to zoom</div>
+      <div class="hint"><kbd>H</kbd> keep hidden · <kbd>F</kbd> stats · drag to look around</div>
+      <div class="hint-touch" data-k="touchHint">Tap for controls · drag to look around · pinch to zoom</div>
       <div class="panel perf" data-k="perf"></div>
       <div class="panel toast" data-k="toast"></div>`;
     this.root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
     this.el.seed.textContent = `#${sim.seed}`;
-    this.el.play.addEventListener('click', () => this.togglePause());
+    this.el.play.addEventListener('click', () => { this.togglePause(); this.wake(); });
     this.el.speeds.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => this.setSpeed(Number(b.dataset.speed))));
     this.el.new.addEventListener('click', () => actions.newSeed());
     this.el.restart.addEventListener('click', () => actions.restart());
@@ -82,14 +93,17 @@ export class Hud {
         navigator.clipboard.writeText(text).then(() => this.toast(`Seed “${text}” copied`), () => this.toast(`Seed: ${text}`));
       } catch { this.toast(`Seed: ${text}`); }
     });
-    this.el.hide.addEventListener('click', () => {
-      this.root.classList.add('hidden');
-      if (mobile) this.toast('Tap anywhere to bring the controls back');
-    });
     this.el.stats.addEventListener('click', () => { if (mobile) this.el.stats.classList.toggle('collapsed'); });
     window.addEventListener('keydown', this.onKeyBound);
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointermove', this.onMove);
+    for (const k of ['stats', 'bar']) {
+      const el = k === 'bar' ? this.root.querySelector<HTMLElement>('.bar')! : this.el.stats;
+      el.addEventListener('pointerenter', () => { this.hovering = true; });
+      el.addEventListener('pointerleave', () => { this.hovering = false; this.activity = this.clockS; });
+      el.addEventListener('pointerdown', () => this.wake());
+    }
     if (mobile) setTimeout(() => this.el.touchHint.classList.add('gone'), 6000);
     sim.events.on((e) => this.onEvent(e));
     this.refreshControls();
@@ -99,8 +113,9 @@ export class Hud {
   private onKey(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement) return;
     const k = e.key.toLowerCase();
-    if (k === 'h') this.root.classList.toggle('hidden');
-    else if (k === 'f') { this.perfOn = !this.perfOn; this.el.perf.classList.toggle('on', this.perfOn); }
+    if (k === 'h') { this.root.classList.toggle('hidden'); return; }
+    this.wake();
+    if (k === 'f') { this.perfOn = !this.perfOn; this.el.perf.classList.toggle('on', this.perfOn); }
     else if (k === ' ') { e.preventDefault(); this.togglePause(); }
     else if (k === 'n') this.actions.newSeed();
     else if (k === 'r') this.actions.restart();
@@ -111,7 +126,28 @@ export class Hud {
     window.removeEventListener('keydown', this.onKeyBound);
     this.canvas.removeEventListener('pointerdown', this.onDown);
     this.canvas.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointermove', this.onMove);
+    document.body.classList.remove('ui-idle');
     clearTimeout(this.toastTimer);
+  }
+
+  isIdle() {
+    return this.root.classList.contains('idle');
+  }
+
+  /** Show the controls (they fade away again after a few quiet seconds). */
+  wake() {
+    this.activity = this.clockS;
+    if (!this.isIdle()) return;
+    this.root.classList.remove('idle');
+    document.body.classList.remove('ui-idle');
+    this.el.touchHint.classList.add('gone');
+  }
+
+  sleep() {
+    this.root.classList.add('idle');
+    document.body.classList.add('ui-idle');
+    this.hovering = false;
   }
 
   togglePause() {
@@ -163,6 +199,8 @@ export class Hud {
   }
 
   update(realDt: number) {
+    this.clockS += Math.min(realDt, 1);
+    if (!this.isIdle() && !this.hovering && this.clockS - this.activity > this.idleAfter) this.sleep();
     const s = this.sim;
     const tod = s.timeOfDay;
     const hh = Math.floor(tod * 24), mm = Math.floor((tod * 24 - hh) * 60);

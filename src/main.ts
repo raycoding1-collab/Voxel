@@ -150,6 +150,7 @@ start(cfg.seed || randomSeedString());
   get view() { return app!.view; },
   get clock() { return app!.clock; },
   get director() { return app!.director; },
+  get hud() { return app!.hud; },
   cfg,
   switchTo,
   get simMs() { return app!.simMs; },
