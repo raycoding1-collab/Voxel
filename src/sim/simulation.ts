@@ -10,6 +10,10 @@ import { City } from './city';
 import { RoadNetwork } from './roads';
 import { Zoning } from './zoning';
 import { Development } from './development';
+import { Traffic } from './life/traffic';
+import { Pedestrians } from './life/pedestrians';
+import { Boats } from './life/boats';
+import { Weather } from './weather';
 
 export interface SimOptions {
   seed: string;
@@ -36,6 +40,10 @@ export class Simulation {
   readonly roads: RoadNetwork;
   readonly zoning: Zoning;
   readonly dev: Development;
+  readonly traffic: Traffic;
+  readonly pedestrians: Pedestrians;
+  readonly boats: Boats;
+  readonly weather: Weather;
   plaza: { x0: number; z0: number; x1: number; z1: number } | null = null;
   tick = 0;
   /** Sim seconds since founding. */
@@ -62,6 +70,10 @@ export class Simulation {
     this.plaza = founding.plaza;
     this.zoning = new Zoning(this.tiles, this.roads, this.city, opts.seed);
     this.dev = new Development(this.world, this.tiles, this.zoning, this.city, this.trees, this.events, opts.seed, opts.H, this.placer);
+    this.traffic = new Traffic(this.roads, this.tiles, opts.seed);
+    this.pedestrians = new Pedestrians(this.roads, this.tiles, opts.seed);
+    this.boats = new Boats(this.tiles, opts.seed);
+    this.weather = new Weather(opts.seed);
     const pz = founding.plaza;
     if (pz) {
       const front = founding.plazaFront;
@@ -93,6 +105,18 @@ export class Simulation {
     return ((this.dayFloat % DAYS_PER_YEAR) / DAYS_PER_YEAR) * 4;
   }
 
+  /** Populate streets/water after a fast-forward (life only; the city is untouched). */
+  prewarmLife(seconds: number) {
+    const n = Math.round(seconds / SIM_DT);
+    const t0 = this.time;
+    for (let i = 0; i < n; i++) {
+      const t = t0 - seconds + i * SIM_DT;
+      this.traffic.update(t, SIM_DT, this.city.population, 1);
+      this.pedestrians.update(t, SIM_DT, this.city.population, 1);
+      this.boats.update(t, SIM_DT, this.zoning.harbors);
+    }
+  }
+
   step() {
     this.tick++;
     this.time = this.tick * SIM_DT;
@@ -102,6 +126,15 @@ export class Simulation {
     this.dev.update(t);
     this.placer.update(t);
     this.city.setPopulationRadius(6 + 1.05 * Math.sqrt(this.city.population));
+    this.weather.update(this.dayFloat, this.season, SIM_DT);
+    // ambient life never feeds back into the city, so it can be skipped when fast-forwarding
+    if (!this.headless) {
+      const tod = this.timeOfDay;
+      const day = Math.min(1, Math.max(0.18, Math.min((tod - 0.22) / 0.08, (0.92 - tod) / 0.1)));
+      this.traffic.update(t, SIM_DT, this.city.population, day);
+      this.pedestrians.update(t, SIM_DT, this.city.population, day * (1 - this.weather.rain * 0.7));
+      this.boats.update(t, SIM_DT, this.zoning.harbors);
+    }
     if ((this.tick & 31) === 0) this.trees.collect(t);
   }
 }

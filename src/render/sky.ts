@@ -11,6 +11,8 @@ export class Sky {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uSunColor: { value: new THREE.Color() },
     uSunVis: { value: 1 },
+    uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
+    uMoonVis: { value: 0 },
   };
 
   constructor() {
@@ -30,6 +32,7 @@ export class Sky {
       fragmentShader: /* glsl */ `
         uniform vec3 uTop; uniform vec3 uBot; uniform float uNight;
         uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunVis;
+        uniform vec3 uMoonDir; uniform float uMoonVis;
         varying vec3 vDir;
         ${GLSL_HASH}
         void main() {
@@ -42,6 +45,10 @@ export class Sky {
           // sun glow
           float sd = max(dot(d, normalize(uSunDir)), 0.0);
           col += uSunColor * (pow(sd, 6.0) * 0.18 + pow(sd, 60.0) * 0.35) * uSunVis;
+          // moon
+          float md = dot(d, normalize(uMoonDir));
+          col += vec3(0.75, 0.8, 0.95) * pow(max(md, 0.0), 40.0) * 0.12 * uMoonVis;
+          col = mix(col, vec3(0.93, 0.92, 0.86), smoothstep(0.99955, 0.9997, md) * uMoonVis);
           // stars
           if (uNight > 0.01 && d.y > 0.0) {
             vec3 sp = d * 180.0;
@@ -62,7 +69,9 @@ export class Sky {
     this.mesh.renderOrder = -1000;
   }
 
-  update(camera: THREE.Camera, top: THREE.Color, bot: THREE.Color, night: number, sunDir: THREE.Vector3, sunColor: THREE.Color, sunVis: number) {
+  update(camera: THREE.Camera, top: THREE.Color, bot: THREE.Color, night: number, sunDir: THREE.Vector3, sunColor: THREE.Color, sunVis: number, moonDir?: THREE.Vector3, moonVis = 0) {
+    if (moonDir) this.uniforms.uMoonDir.value.copy(moonDir);
+    this.uniforms.uMoonVis.value = moonVis;
     this.mesh.position.copy(camera.position);
     this.uniforms.uTop.value.copy(top);
     this.uniforms.uBot.value.copy(bot);

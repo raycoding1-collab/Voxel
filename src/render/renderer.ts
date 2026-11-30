@@ -12,6 +12,10 @@ import { createPlinth } from './plinth';
 import { FallingRenderer } from './instanced/falling';
 import { LampRenderer } from './instanced/lamps';
 import { SiteRenderer } from './instanced/sites';
+import { LifeRenderer } from './instanced/life';
+import { Particles, LightPools, Precipitation } from './effects';
+import { Building } from '../sim/development';
+import { hash3, Rng } from '../core/rng';
 
 export interface FrameInfo {
   /** Interpolated sim time (seconds). */
@@ -21,7 +25,12 @@ export interface FrameInfo {
   overcast: number;
   snow: number;
   wet: number;
+  rain: number;
+  snowfall: number;
+  wind: number;
   realDt: number;
+  /** Interpolation factor between sim ticks. */
+  alpha: number;
 }
 
 export class CityRenderer {
@@ -38,6 +47,14 @@ export class CityRenderer {
   readonly falling: FallingRenderer;
   readonly lamps: LampRenderer;
   readonly sites: SiteRenderer;
+  readonly life: LifeRenderer;
+  readonly particles = new Particles();
+  readonly pools = new LightPools();
+  readonly precip = new Precipitation();
+  private lastFxTime = -1;
+  private emitterCache: Building[] = [];
+  private emitterVersion = -1;
+  private fxRng = new Rng('fx', 'emit');
   readonly dn: DayNightState = createDayNightState();
   readonly infoTex: THREE.DataTexture;
   private waterMat: THREE.MeshStandardMaterial;
@@ -102,6 +119,9 @@ export class CityRenderer {
     this.scene.add(this.lamps.mesh);
     this.sites = new SiteRenderer(sim.dev.construction);
     this.scene.add(this.sites.group);
+    this.life = new LifeRenderer(this.env, sim.traffic, sim.pedestrians, sim.boats);
+    this.scene.add(this.life.group);
+    this.scene.add(this.particles.mesh, this.pools.mesh, this.precip.mesh);
 
     window.addEventListener('resize', () => this.resize());
   }
@@ -117,6 +137,79 @@ export class CityRenderer {
       data[i * 4 + 3] = 255;
     }
     this.infoTex.needsUpdate = true;
+  }
+
+  /** Smoke, dust, fountains, light pools and precipitation. */
+  private updateEffects(fi: FrameInfo, street: number, night: number) {
+    const t = fi.time;
+    const P = this.particles;
+    P.uniforms.uTime.value = t;
+    P.uniforms.uWind.value.set(0.35 + fi.wind * 0.6, 0.12 + fi.wind * 0.2);
+    P.uniforms.uSunDir.value.copy(this.dn.sunDir);
+    P.uniforms.uSun.value.copy(this.dn.sunColor).multiplyScalar(Math.min(1.2, this.dn.sunIntensity / 2.6));
+    P.uniforms.uAmb.value.copy(this.dn.sky).multiplyScalar(0.55 * this.dn.hemiIntensity);
+    const prev = this.lastFxTime < 0 ? t - 0.05 : this.lastFxTime;
+    const dt = Math.max(0, Math.min(1.5, t - prev));
+    this.lastFxTime = t;
+    if (dt > 0) {
+      const dev = this.sim.dev;
+      if (this.emitterVersion !== dev.buildings.length) {
+        this.emitterVersion = dev.buildings.length;
+        this.emitterCache = dev.buildings.filter((b) => b.emitters.length);
+      }
+      const tod = fi.timeOfDay;
+      // chimneys smoke more on cold mornings/evenings and in winter
+      const cold = (fi.season >= 2.6 ? 0.6 : 0) + (tod < 0.3 || tod > 0.72 ? 0.35 : 0.08);
+      let budget = 260;
+      for (const b of this.emitterCache) {
+        if (!b.alive) continue;
+        for (const e of b.emitters) {
+          const active = e.kind !== 0 || (hash3(b.id, 7, 0) / 4294967296) < 0.25 + cold;
+          if (!active) continue;
+          const rate = e.kind === 0 ? 1.6 : e.kind === 1 ? 2.4 : 22;
+          const expect = rate * dt;
+          let n = Math.floor(expect) + (this.fxRng.float() < expect % 1 ? 1 : 0);
+          while (n-- > 0 && budget-- > 0) {
+            if (e.kind === 2) P.emit(e.x + 0.5, e.y - 0.4, e.z + 0.5, t, 0.9, 2, 0.12);
+            else P.emit(e.x + 0.5, e.y + 0.1, e.z + 0.5, t, e.kind === 0 ? 5.5 : 8, e.kind, e.kind === 0 ? 0.45 : 0.85);
+          }
+        }
+      }
+      for (const d of this.sim.placer.debris) {
+        if (d.t0 >= prev && d.t0 < t && this.fxRng.float() < 0.12 && budget-- > 0) P.emit(d.x + 0.5, d.y, d.z + 0.5, t, 1.6, 3, 0.6);
+      }
+    }
+    P.flush();
+
+    // light pools
+    const pools = this.pools;
+    pools.begin();
+    if (street > 0.01) {
+      const a = street * 0.5;
+      for (const l of this.sim.roads.lamps) {
+        if (l.t > t) continue;
+        const dx = [1, 0, -1, 0][l.dir], dz = [0, 1, 0, -1][l.dir];
+        pools.add(l.x + 0.5 + dx * 0.9, l.y + 0.04, l.z + 0.5 + dz * 0.9, 6.5, 6.5, 0, 1.0, 0.72, 0.42, a);
+      }
+    }
+    if (night > 0.35) {
+      const h = this.life.headlights;
+      for (let i = 0; i < this.life.headlightCount; i++) {
+        const x = h[i * 4], y = h[i * 4 + 1], z = h[i * 4 + 2], hd = h[i * 4 + 3];
+        pools.add(x + Math.cos(hd) * 3.3, y + 0.05, z + Math.sin(hd) * 3.3, 5.2, 2.6, -hd, 1.0, 0.93, 0.78, 0.42 * night);
+      }
+    }
+    pools.end();
+
+    // precipitation follows the camera target
+    const pu = this.precip.uniforms;
+    pu.uTime.value = t;
+    pu.uCenter.value.copy(this.controls.target);
+    pu.uRain.value = fi.rain;
+    pu.uSnow.value = fi.snowfall;
+    pu.uWind.value.set(0.25 + fi.wind * 0.5, 0.1);
+    pu.uLight.value.setScalar(0.35 + 0.65 * (1 - night));
+    this.precip.mesh.visible = fi.rain > 0.01 || fi.snowfall > 0.01;
   }
 
   resize() {
@@ -148,7 +241,10 @@ export class CityRenderer {
     this.renderer.toneMappingExposure = dn.exposure;
     (this.scene.fog as THREE.Fog).color.copy(dn.bgBot);
     const sunVis = dn.isMoon ? 0.15 : Math.min(1, dn.sunIntensity / 2);
-    this.sky.update(this.camera, dn.bgTop, dn.bgBot, dn.night, dn.sunDir, dn.sunColor, sunVis);
+    this.sky.update(this.camera, dn.bgTop, dn.bgBot, dn.night, dn.sunDir, dn.sunColor, sunVis, dn.sunDir, dn.isMoon ? Math.min(1, dn.night * 1.2) * (1 - fi.overcast) : 0);
+    env.uWind.value = fi.wind;
+    env.uCloud.value = (1 - dn.night) * (0.32 - fi.overcast * 0.2);
+    env.uCloudOff.value.set(fi.time * 0.006 * (1 + fi.wind), fi.time * 0.0025 * (1 + fi.wind));
     (this.waterMat.userData.extra.uSkyRefl.value as THREE.Color).copy(dn.sky).lerp(dn.bgTop, 0.4);
     env.uSkyTint.value.copy(dn.sky).lerp(dn.bgTop, 0.5).multiplyScalar(0.55 + 0.45 * (1 - dn.night));
 
@@ -158,6 +254,8 @@ export class CityRenderer {
     this.lamps.update(fi.time);
     this.sites.night = dn.night;
     this.sites.update(fi.time);
+    this.life.update(fi.alpha, fi.time, dn.night, this.sim.terrain.waterLevel);
+    this.updateEffects(fi, dn.streetLights, dn.night);
     this.controls.update();
 
     const r0 = performance.now();

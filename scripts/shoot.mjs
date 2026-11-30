@@ -30,7 +30,7 @@ url.searchParams.set('nodirector', '1');
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 const errors = [];
-page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
+page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall due to ReadPixels')) errors.push(`[${m.type()}] ${m.text()}`); });
 page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
 const t0 = Date.now();
 await page.goto(url.toString());
@@ -49,6 +49,16 @@ for (const v of views) {
     else if (v === 'mid') cam = [f.x + 70, wl + 60, f.z + 90, f.x, wl + 2, f.z];
     else if (v === 'edge') cam = [W + 30, 30, D * 0.6, W - 20, 8, D * 0.5];
     else if (v.startsWith('cam:')) cam = v.slice(4).split('_').map(Number);
+    else if (v === 'car') {
+      const cars = s.traffic.cars.filter((c) => !c.turning);
+      const c = cars[Math.floor(cars.length * 0.37)];
+      if (c) cam = [c.x + 12, c.y + 20, c.z + 15, c.x, c.y, c.z];
+    }
+    else if (v === 'ped') {
+      const ps = s.pedestrians.peds.filter((p) => !p.cross);
+      const p = ps[Math.floor(ps.length * 0.5)];
+      if (p) cam = [p.x + 5, p.y + 6, p.z + 6, p.x, p.y + 0.5, p.z];
+    }
     else if (v === 'site' || v === 'site2') {
       const sites = [...s.dev.construction.sites].sort((a, b) => (b.bp.topY - b.bp.baseY) - (a.bp.topY - a.bp.baseY));
       const st = sites[v === 'site2' ? 1 : 0];
@@ -58,7 +68,20 @@ for (const v of views) {
         cam = [fx + 18 + hh * 0.6, st.bp.baseY + 14 + hh * 0.7, fz + 26 + hh * 0.6, fx, st.bp.baseY + hh * 0.45, fz];
       }
     }
-    if (cam) vx.setCamera(...cam);
+    if (cam) {
+      // keep the camera out of buildings: raise it above anything along the last stretch of the view ray
+      const [px, py, pz, tx, ty, tz] = cam;
+      let y = py;
+      for (let k = 0; k <= 10; k++) {
+        const u = k / 10 * 0.5;
+        const x = Math.floor(px + (tx - px) * u), z = Math.floor(pz + (tz - pz) * u);
+        if (x < 0 || z < 0 || x >= W || z >= D) continue;
+        const top = s.world.top[x + W * z];
+        const ry = py + (ty - py) * u;
+        if (top + 2 > ry) y = Math.max(y, py + (top + 2 - ry) / (1 - u));
+      }
+      vx.setCamera(px, y, pz, tx, ty, tz);
+    }
   }, v);
   await page.waitForTimeout(Number(args.settle ?? 1500));
   await page.waitForFunction(() => window.__voxel.ready, null, { timeout: 60000 });

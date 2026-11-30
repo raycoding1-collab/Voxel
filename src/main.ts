@@ -23,6 +23,7 @@ if (cfg.warp > 0) {
   if (!cfg.freeze) sim.placer.flush();
   sim.world.trackCommits = true;
   sim.headless = false;
+  sim.prewarmLife(40);
 }
 const view = new CityRenderer(canvas, sim);
 const clock = new FixedClock();
@@ -38,7 +39,11 @@ function loop(now: number) {
   simMs = performance.now() - s0;
   const t = sim.time + clock.alpha * SIM_DT;
   const tod = cfg.tod ?? sim.timeOfDay;
-  view.frame({ time: t, timeOfDay: tod, season: sim.season, overcast: 0, snow: 0, wet: 0, realDt: dt });
+  const w = sim.weather;
+  view.frame({
+    time: t, timeOfDay: tod, season: sim.season, overcast: w.overcast, snow: w.snowCover, wet: w.wet,
+    rain: w.rain, snowfall: w.snow, wind: w.wind, realDt: dt, alpha: clock.alpha,
+  });
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -52,6 +57,8 @@ requestAnimationFrame(loop);
       trees: sim.trees.count, feature: sim.terrain.feature, founding: sim.terrain.founding, day: sim.day, tod: sim.timeOfDay.toFixed(3),
       segments: sim.roads.segments.length, roadLen: sim.roads.totalLength, agents: sim.roads.activeAgents, bridges: sim.roads.bridges.length,
       inflight: sim.placer.count, radius: sim.city.radius(sim.time).toFixed(1),
+      cars: sim.traffic.cars.length, peds: sim.pedestrians.peds.length, boats: sim.boats.boats.length, weather: sim.weather.today,
+      pop: sim.city.population, buildings: sim.city.buildings, sites: sim.dev.construction.active,
     };
   },
   get ready() { return !view.chunks.busy && view.chunks.stats.meshesBuilt > 0; },

@@ -55,6 +55,8 @@ uniform float uWindowLit;
 uniform float uSnow;
 uniform float uWet;
 uniform vec3 uSkyTint;
+uniform float uCloud;
+uniform vec2 uCloudOff;
 varying vec3 vCol;
 varying vec3 vWPos;
 varying vec3 vWNrm;
@@ -344,7 +346,14 @@ totalEmissiveRadiance += emit;`,
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-reflectedLight.indirectDiffuse *= mix(0.7, 1.0, ao);`,
+reflectedLight.indirectDiffuse *= mix(0.7, 1.0, ao);
+{
+  vec2 cq = vWPos.xz * 0.014 + uCloudOff;
+  float cn = vnoise(cq) * 0.65 + vnoise(cq * 2.3 + 7.0) * 0.35;
+  float cs = 1.0 - uCloud * smoothstep(0.5, 0.72, cn);
+  reflectedLight.directDiffuse *= cs;
+  reflectedLight.directSpecular *= cs;
+}`,
       );
   };
   mat.customProgramCacheKey = () => (inst ? 'voxel-inst-v1' : 'voxel-v1');

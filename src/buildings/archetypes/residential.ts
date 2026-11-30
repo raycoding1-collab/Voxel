@@ -174,7 +174,7 @@ export function apartment(rng: Rng, plot: Plot, maxStoreys: number): Blueprint {
   const s = pickScheme(rng, APARTMENT_SCHEMES);
   const v0 = plot.ring === 'core' || plot.roadCls === 0 ? 0 : 1;
   const r: Rect = { u0: 1, v0, u1: c.fw - 2, v1: clampi(c.fd - 2, v0 + 6, v0 + 13) };
-  const storeys = clampi(rng.int(4, 7), 3, maxStoreys);
+  const storeys = clampi(maxStoreys + rng.int(-2, 0), 3, 8);
   const top = storeys * 3;
   c.box(r.u0, 0, r.v0, r.u1, top, r.v1, s.wall);
   const shops = plot.ring === 'core' || plot.roadCls === 0 || rng.chance(0.3);
@@ -210,9 +210,24 @@ export function apartment(rng: Rng, plot: Plot, maxStoreys: number): Blueprint {
   }
   // corner pilasters
   for (const [u, v] of [[r.u0, r.v0], [r.u1, r.v0], [r.u0, r.v1], [r.u1, r.v1]]) c.box(u, 1, v, u, top, v, s.trim);
-  ring(c, r, top + 1, s.trim);
-  c.box(r.u0 + 1, top, r.v0 + 1, r.u1 - 1, top, r.v1 - 1, s.roof);
-  roofClutter(c, { u0: r.u0 + 1, v0: r.v0 + 1, u1: r.u1 - 1, v1: r.v1 - 1 }, top + 1, rng, { tank: rng.chance(0.6), solar: rng.chance(0.25), antenna: rng.chance(0.3) });
-  const area = (r.u1 - r.u0 + 1) * (r.v1 - r.v0 + 1);
+  const w = r.u1 - r.u0 + 1, d = r.v1 - r.v0 + 1;
+  const roofStyle = storeys <= 5 && Math.max(w, d) <= 13 && rng.chance(0.45) ? 'pitched' : rng.chance(0.22) ? 'garden' : 'flat';
+  if (roofStyle === 'pitched') {
+    for (let u = r.u0; u <= r.u1; u++) { c.set(u, top, r.v0, s.trim); c.set(u, top, r.v1, s.trim); }
+    const roof = rng.pick([B.ROOF_TERRACOTTA, B.ROOF_TERRACOTTA_DARK, B.ROOF_SLATE, B.ROOF_SLATE_LIGHT, B.ROOF_COPPER]);
+    if (Math.abs(w - d) <= 2 && rng.chance(0.5)) hipRoof(c, r, top + 1, roof, s.wall, 1);
+    else gableRoof(c, r, top + 1, roof, s.wall, w >= d, 1);
+  } else {
+    ring(c, r, top + 1, s.trim);
+    c.box(r.u0 + 1, top, r.v0 + 1, r.u1 - 1, top, r.v1 - 1, s.roof);
+    const inner = { u0: r.u0 + 1, v0: r.v0 + 1, u1: r.u1 - 1, v1: r.v1 - 1 };
+    if (roofStyle === 'garden') {
+      for (let v = inner.v0; v <= inner.v1; v++) for (let u = inner.u0; u <= inner.u1; u++) {
+        if ((u + v) % 5 === 0 || u === inner.u0 || u === inner.u1) c.set(u, top + 1, v, rng.chance(0.25) ? B.FLOWER_YELLOW : B.HEDGE);
+      }
+      roofClutter(c, inner, top + 1, rng, { stair: true });
+    } else roofClutter(c, inner, top + 1, rng, { tank: rng.chance(0.6), solar: rng.chance(0.25), antenna: rng.chance(0.3) });
+  }
+  const area = w * d;
   return c.bake({ foot: [r.u0, r.v0, r.u1, r.v1], crane: storeys >= 5, residents: Math.round(area * storeys * 0.35), jobs: shops ? 30 : 0, label: 'apartments', type: 'apartment', level: 3 });
 }

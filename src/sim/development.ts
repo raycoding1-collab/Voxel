@@ -1,4 +1,4 @@
-import { Rng } from '../core/rng';
+import { Rng, hash3 } from '../core/rng';
 import { World } from '../world/world';
 import { TileMap } from './tiles';
 import { Zoning } from './zoning';
@@ -84,8 +84,11 @@ export class Development {
   private now = 0;
 
   plotLevel(p: Plot): number {
-    const d = this.city.dist((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2) / (this.tiles.W / 256);
-    const pot = d < 36 ? 4 : d < 54 ? 3 : d < 76 ? 2 : 1;
+    const d0 = this.city.dist((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2) / (this.tiles.W / 256);
+    // each plot has its own ambition, so density rings are ragged and mixed
+    const amb = hash3(p.x0, p.z0, 17, 99) / 4294967296;
+    const d = d0 * (0.7 + 0.6 * amb);
+    const pot = d < 34 ? 4 : d < 50 ? 3 : d < 72 ? 2 : 1;
     return Math.min(pot, this.maxLevel());
   }
 
@@ -150,7 +153,7 @@ export class Development {
       const h = Math.min(room, Math.round(26 + pot * 26 + r.int(-4, 6)));
       return tower(r, p, h);
     }
-    if (lvl >= 3 && fw >= 8 && fd >= 9) return apartment(r, p, p.ring === 'core' ? 8 : 6);
+    if (lvl >= 3 && fw >= 8 && fd >= 9) return apartment(r, p, 3 + Math.round(p.potential * 5));
     if (lvl >= 2) {
       if ((p.ring === 'core' || p.roadCls === 0) && fd >= 8) return shophouse(r, p);
       if (fw >= 9 && r.chance(0.7)) return rowhouses(r, p);
