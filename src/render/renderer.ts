@@ -11,6 +11,7 @@ import { TreeRenderer } from './instanced/trees';
 import { createPlinth } from './plinth';
 import { FallingRenderer } from './instanced/falling';
 import { LampRenderer } from './instanced/lamps';
+import { SiteRenderer } from './instanced/sites';
 
 export interface FrameInfo {
   /** Interpolated sim time (seconds). */
@@ -36,6 +37,7 @@ export class CityRenderer {
   readonly trees: TreeRenderer;
   readonly falling: FallingRenderer;
   readonly lamps: LampRenderer;
+  readonly sites: SiteRenderer;
   readonly dn: DayNightState = createDayNightState();
   readonly infoTex: THREE.DataTexture;
   private waterMat: THREE.MeshStandardMaterial;
@@ -98,6 +100,8 @@ export class CityRenderer {
     this.scene.add(this.falling.mesh);
     this.lamps = new LampRenderer(this.env, sim.roads);
     this.scene.add(this.lamps.mesh);
+    this.sites = new SiteRenderer(sim.dev.construction);
+    this.scene.add(this.sites.group);
 
     window.addEventListener('resize', () => this.resize());
   }
@@ -152,6 +156,8 @@ export class CityRenderer {
     this.falling.update(fi.time);
     this.trees.update(fi.time, fi.season);
     this.lamps.update(fi.time);
+    this.sites.night = dn.night;
+    this.sites.update(fi.time);
     this.controls.update();
 
     const r0 = performance.now();

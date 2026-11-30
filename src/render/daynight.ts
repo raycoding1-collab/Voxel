@@ -17,14 +17,14 @@ interface Key {
 const KEYS: Key[] = [
   { t: 0.0, sun: 0x8fa6d8, sunI: 0.55, sky: 0x2a3866, ground: 0x10131f, hemiI: 0.55, bgTop: 0x060a1a, bgBot: 0x18203f, night: 1, exposure: 1.15 },
   { t: 0.18, sun: 0x8fa6d8, sunI: 0.45, sky: 0x2d3a6a, ground: 0x12141f, hemiI: 0.5, bgTop: 0x0b1130, bgBot: 0x3a3560, night: 1, exposure: 1.1 },
-  { t: 0.225, sun: 0xff8a5a, sunI: 0.0, sky: 0x8a7fa8, ground: 0x2c2632, hemiI: 0.6, bgTop: 0x3d4f8a, bgBot: 0xe59a86, night: 0.75, exposure: 1.05 },
-  { t: 0.255, sun: 0xff9a5e, sunI: 1.6, sky: 0xf0b9a6, ground: 0x4c3d3c, hemiI: 0.85, bgTop: 0x7b98c8, bgBot: 0xf6b48c, night: 0.35, exposure: 1.0 },
+  { t: 0.225, sun: 0xff9a70, sunI: 0.35, sky: 0x9fa6d0, ground: 0x3a3442, hemiI: 0.95, bgTop: 0x4a5c98, bgBot: 0xeaa48e, night: 0.7, exposure: 1.15 },
+  { t: 0.255, sun: 0xffa874, sunI: 2.0, sky: 0xb9c6e4, ground: 0x5c4c4a, hemiI: 1.05, bgTop: 0x7f9ccc, bgBot: 0xf7bc96, night: 0.3, exposure: 1.06 },
   { t: 0.31, sun: 0xffc994, sunI: 2.8, sky: 0xc9d9ea, ground: 0x6a5e4e, hemiI: 1.0, bgTop: 0x8ab3dc, bgBot: 0xf4d8b8, night: 0.0, exposure: 1.0 },
   { t: 0.42, sun: 0xfff2df, sunI: 3.3, sky: 0xcfe2f3, ground: 0x6d6a55, hemiI: 1.05, bgTop: 0x86bde6, bgBot: 0xe4edf0, night: 0, exposure: 1.0 },
   { t: 0.6, sun: 0xfff0d8, sunI: 3.2, sky: 0xcfe0f0, ground: 0x6d6852, hemiI: 1.0, bgTop: 0x86bce4, bgBot: 0xe8ecec, night: 0, exposure: 1.0 },
   { t: 0.69, sun: 0xffc27a, sunI: 2.7, sky: 0xe5d2bd, ground: 0x6e5a45, hemiI: 0.95, bgTop: 0x7fa6d2, bgBot: 0xf3cf9f, night: 0.0, exposure: 1.0 },
-  { t: 0.745, sun: 0xff7444, sunI: 1.5, sky: 0xd99a8c, ground: 0x4d3634, hemiI: 0.8, bgTop: 0x4c5c9c, bgBot: 0xf0906c, night: 0.3, exposure: 1.02 },
-  { t: 0.775, sun: 0xff6040, sunI: 0.0, sky: 0x7d6a96, ground: 0x2a2232, hemiI: 0.62, bgTop: 0x27306a, bgBot: 0x9a6a8e, night: 0.75, exposure: 1.06 },
+  { t: 0.745, sun: 0xff8050, sunI: 1.7, sky: 0xc4acc8, ground: 0x53403c, hemiI: 0.92, bgTop: 0x4c5c9c, bgBot: 0xf0966e, night: 0.3, exposure: 1.06 },
+  { t: 0.775, sun: 0xff6a48, sunI: 0.25, sky: 0x8a80b0, ground: 0x2e2838, hemiI: 0.8, bgTop: 0x27306a, bgBot: 0xa06e8e, night: 0.75, exposure: 1.12 },
   { t: 0.83, sun: 0x8fa6d8, sunI: 0.4, sky: 0x34406e, ground: 0x13151f, hemiI: 0.55, bgTop: 0x0c1230, bgBot: 0x2a2c56, night: 1, exposure: 1.12 },
   { t: 1.0, sun: 0x8fa6d8, sunI: 0.55, sky: 0x2a3866, ground: 0x10131f, hemiI: 0.55, bgTop: 0x060a1a, bgBot: 0x18203f, night: 1, exposure: 1.15 },
 ];

@@ -30,7 +30,7 @@ export function tower(rng: Rng, plot: Plot, maxHeight: number): Blueprint {
   // shaft
   const inset = c.fw >= 13 && c.fd >= 13 ? 2 : 1;
   let r: Rect = { u0: pod.u0 + inset, v0: pod.v0 + inset, u1: pod.u1 - inset, v1: pod.v1 - inset };
-  const total = clampi(maxHeight, podTop + 12, 60);
+  const total = clampi(maxHeight - 12, podTop + 10, 54);
   const setbackAt = podTop + Math.floor((total - podTop) * rng.range(0.55, 0.75));
   const style = rng.int(0, 2); // 0 bands, 1 vertical fins, 2 grid
   let y = podTop + 1;
@@ -67,7 +67,7 @@ export function tower(rng: Rng, plot: Plot, maxHeight: number): Blueprint {
   // antenna / spire with beacon
   const cu = Math.floor((r.u0 + r.u1) / 2), cv = Math.floor((r.v0 + r.v1) / 2);
   const spire = s.crown === B.GOLD || rng.chance(0.35);
-  const ah = spire ? rng.int(6, 10) : rng.int(3, 6);
+  const ah = Math.max(2, Math.min(spire ? rng.int(6, 10) : rng.int(3, 6), maxHeight - (roofY - 0) - 2));
   if (spire) c.box(cu, roofY, cv, cu, roofY + 1, cv, s.crown);
   for (let k = spire ? 2 : 0; k < ah; k++) c.set(cu, roofY + k, cv, B.ANTENNA);
   c.set(cu, roofY + ah, cv, B.BEACON);

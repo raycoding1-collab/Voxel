@@ -49,6 +49,15 @@ for (const v of views) {
     else if (v === 'mid') cam = [f.x + 70, wl + 60, f.z + 90, f.x, wl + 2, f.z];
     else if (v === 'edge') cam = [W + 30, 30, D * 0.6, W - 20, 8, D * 0.5];
     else if (v.startsWith('cam:')) cam = v.slice(4).split('_').map(Number);
+    else if (v === 'site' || v === 'site2') {
+      const sites = [...s.dev.construction.sites].sort((a, b) => (b.bp.topY - b.bp.baseY) - (a.bp.topY - a.bp.baseY));
+      const st = sites[v === 'site2' ? 1 : 0];
+      if (st) {
+        const fx = (st.bp.foot.x0 + st.bp.foot.x1) / 2, fz = (st.bp.foot.z0 + st.bp.foot.z1) / 2;
+        const hh = st.bp.topY - st.bp.baseY;
+        cam = [fx + 18 + hh * 0.6, st.bp.baseY + 14 + hh * 0.7, fz + 26 + hh * 0.6, fx, st.bp.baseY + hh * 0.45, fz];
+      }
+    }
     if (cam) vx.setCamera(...cam);
   }, v);
   await page.waitForTimeout(Number(args.settle ?? 1500));

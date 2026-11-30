@@ -1,7 +1,6 @@
 import { Rng } from '../core/rng';
 import { World } from '../world/world';
-import { B } from '../world/blocks';
-import { TileMap, Use } from './tiles';
+import { TileMap } from './tiles';
 import { Zoning } from './zoning';
 import { City } from './city';
 import { TreeSystem } from './life/trees';
@@ -10,6 +9,8 @@ import { Plot, Blueprint, Emitter } from '../buildings/blueprint';
 import { house, rowhouses, shophouse, apartment } from '../buildings/archetypes/residential';
 import { tower } from '../buildings/archetypes/commercial';
 import { plazaTownHall, church, factory, farm, park, harbor } from '../buildings/archetypes/special';
+import { Construction, Site } from './construction';
+import { Placer } from './placer';
 
 export interface Building {
   id: number;
@@ -41,18 +42,28 @@ export class Development {
   churchBuilt = false;
   redevelopments = 0;
   firstTower = false;
+  readonly construction: Construction;
 
   constructor(
-    private world: World,
+    world: World,
     private tiles: TileMap,
     private zoning: Zoning,
     private city: City,
-    private trees: TreeSystem,
+    trees: TreeSystem,
     private events: EventBus,
     seed: string,
     private H: number,
+    placer: Placer,
   ) {
     this.rng = new Rng(seed, 'development');
+    this.construction = new Construction(world, tiles, placer, trees, events, seed);
+    this.construction.onComplete = (site, now) => this.complete(site, now);
+  }
+
+  /** How many sites may run at once. */
+  maxSites(): number {
+    const n = this.city.buildings;
+    return Math.min(12, 1 + Math.floor(n / 9) + (n > 4 ? 1 : 0));
   }
 
   setPlaza(p: Plot) {
@@ -74,22 +85,25 @@ export class Development {
 
   plotLevel(p: Plot): number {
     const d = this.city.dist((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2) / (this.tiles.W / 256);
-    const pot = d < 30 ? 4 : d < 52 ? 3 : d < 76 ? 2 : 1;
+    const pot = d < 36 ? 4 : d < 54 ? 3 : d < 76 ? 2 : 1;
     return Math.min(pot, this.maxLevel());
   }
 
   update(now: number) {
     this.now = now;
+    this.construction.update(now);
     if (now < this.nextAt) return;
     const nb = this.buildings.length;
     this.nextAt = now + Math.max(0.35, 3.2 / (1 + nb / 25)) * (0.7 + this.rng.float() * 0.6);
+    if (this.construction.active >= this.maxSites()) return;
     // the town hall comes first
-    if (this.plazaPlot && this.plazaPlot.building < 0) {
+    if (this.plazaPlot && this.plazaPlot.building === -1) {
       this.construct(this.plazaPlot, plazaTownHall(this.rng.fork('plaza'), this.plazaPlot), now);
       return;
     }
-    // redevelopment every few builds once the city densifies
-    if (this.maxLevel() >= 2 && this.rng.chance(0.28) && this.redevelop(now)) return;
+    // redevelopment every few builds once the city densifies (a few at a time)
+    const redevActive = this.construction.sites.filter((x) => x.old).length;
+    if (this.maxLevel() >= 2 && redevActive < 3 && this.rng.chance(0.28) && this.redevelop(now)) return;
     const plot = this.pickPlot(now);
     if (plot) this.construct(plot, this.design(plot), now);
   }
@@ -102,7 +116,7 @@ export class Development {
     // sample a subset for O(1)-ish cost
     for (let k = 0; k < Math.min(n, 40); k++) {
       const p = plots[(this.rng.int(0, n - 1))];
-      if (p.building >= 0) continue;
+      if (p.building !== -1) continue;
       const age = now - p.born;
       if (age < 3) continue;
       const d = this.city.dist((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2);
@@ -127,7 +141,9 @@ export class Development {
       this.churchBuilt = true;
       return church(r, p);
     }
-    const lvl = this.plotLevel(p);
+    let lvl = this.plotLevel(p);
+    // the skyline rises one or two towers at a time
+    if (lvl >= 4 && this.construction.sites.filter((x) => x.bp.type === 'tower').length >= 2) lvl = 3;
     if (lvl >= 4 && fw >= 9 && fd >= 9) {
       const room = this.H - p.level - 8;
       const pot = p.potential;
@@ -148,64 +164,38 @@ export class Development {
       const b = this.buildings[this.rng.int(0, this.buildings.length - 1)];
       if (!b || !b.alive) continue;
       if (b.type === 'landmark' || b.type === 'park' || b.type === 'farm' || b.type === 'harbor' || b.type === 'factory') continue;
-      if (now - b.born < 90) continue;
+      if (now - b.born < 240) continue;
       const p = this.zoning.plots[b.plot];
       const target = this.plotLevel(p);
       if (target <= b.level) continue;
       const bp = this.design(p);
       if (bp.level <= b.level) { b.born = now; continue; } // plot too small to densify further; check again later
-      this.demolish(b, now);
+      this.retire(b, now);
       this.redevelopments++;
-      this.construct(p, bp, now);
+      this.construction.start(p, bp, now, b);
       return true;
     }
     return false;
   }
 
-  demolish(b: Building, now: number) {
-    const W = this.world;
-    for (const idx of b.cells) {
-      const x = idx % W.W, rest = Math.floor(idx / W.W), z = rest % W.D, y = Math.floor(rest / W.D);
-      W.set(x, y, z, B.AIR);
-    }
+  /** Take a building out of service (its voxels are peeled off by the construction site). */
+  retire(b: Building, now: number) {
     b.alive = false;
     const p = this.zoning.plots[b.plot];
-    p.building = -1;
+    p.building = -2;
     this.city.population -= b.residents;
     this.city.jobs -= b.jobs;
     this.city.buildings--;
-    for (let z = p.z0; z <= p.z1; z++) for (let x = p.x0; x <= p.x1; x++) this.trees.removeAtTile(x, z, now);
     this.events.emit({ type: 'demolish', time: now, x: (p.x0 + p.x1) / 2, y: b.baseY, z: (p.z0 + p.z1) / 2, size: b.topY - b.baseY, id: b.id });
   }
 
-  /** Milestone 3: instant placement. */
   construct(p: Plot, bp: Blueprint, now: number) {
-    const W = this.world, T = this.tiles;
-    // prepare site: level ground, clear trees
-    for (let z = p.z0; z <= p.z1; z++)
-      for (let x = p.x0; x <= p.x1; x++) {
-        this.trees.removeAtTile(x, z, now);
-        T.setColumn(x, z, p.level, B.GRASS);
-      }
-    for (const g of bp.ground) {
-      if (!T.inside(g.x, g.z)) continue;
-      W.set(g.x, p.level, g.z, g.b);
-    }
-    const cells: number[] = [];
-    for (const v of bp.voxels) {
-      if (!W.inBounds(v.x, v.y, v.z)) continue;
-      const i = T.i(v.x, v.z);
-      if (T.use[i] === Use.WATER) T.use[i] = Use.PIER;
-      W.set(v.x, v.y, v.z, v.b);
-      cells.push(W.idx(v.x, v.y, v.z));
-    }
-    for (const s of bp.saplings) {
-      if (!T.inside(s.x, s.z)) continue;
-      const g = T.ground[T.i(s.x, s.z)];
-      if (W.get(s.x, g + 1, s.z) !== B.AIR) continue;
-      this.trees.add(s.x + 0.5, g + 1, s.z + 0.5, s.type, this.rng.int(0, 2), this.rng.range(0.75, 1.0),
-        s.mature ? now - 9999 : now + 0.5, s.mature ? 0 : 400 + this.rng.float() * 300, this.rng.float());
-    }
+    this.construction.start(p, bp, now, null);
+  }
+
+  private complete(site: Site, now: number) {
+    const p = site.plot, bp = site.bp;
+    const cells = site.cells;
     const b: Building = {
       id: this.buildings.length, plot: p.id, type: bp.type, level: bp.level, label: bp.label,
       residents: bp.residents, jobs: bp.jobs, born: now, cells: Int32Array.from(cells), emitters: bp.emitters,

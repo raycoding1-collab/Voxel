@@ -61,7 +61,7 @@ export class Simulation {
     const founding = this.roads.found(0);
     this.plaza = founding.plaza;
     this.zoning = new Zoning(this.tiles, this.roads, this.city, opts.seed);
-    this.dev = new Development(this.world, this.tiles, this.zoning, this.city, this.trees, this.events, opts.seed, opts.H);
+    this.dev = new Development(this.world, this.tiles, this.zoning, this.city, this.trees, this.events, opts.seed, opts.H, this.placer);
     const pz = founding.plaza;
     if (pz) {
       const front = founding.plazaFront;
