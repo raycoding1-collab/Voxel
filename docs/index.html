@@ -7,11 +7,32 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Voxel City</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='3' y='5' width='4' height='9' fill='%23e3d4b3'/><rect x='8' y='2' width='5' height='12' fill='%23c0633f'/></svg>" />
-    <script type="module" crossorigin src="./assets/index-DPHPhGgl.js"></script>
+    <style>html,body{background:#0b0f1c;margin:0}#boot-msg{color:#f4f1ea;text-align:center;justify-content:center;align-items:center;padding:32px;font:15px/1.5 system-ui,-apple-system,sans-serif;display:none;position:fixed;inset:0}#boot-msg.on{display:flex}</style>
+    
+    <script type="module" crossorigin src="./assets/index-BdhRdCA-.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DJsj_F5R.css">
   </head>
   <body>
     <canvas id="scene"></canvas>
     <div id="ui"></div>
+    <div id="boot-msg"></div>
+    <script>
+      // Never leave a blank screen: explain what went wrong instead.
+      (function () {
+        var shown = false;
+        function show(msg) {
+          if (shown) return; shown = true;
+          var el = document.getElementById('boot-msg');
+          el.textContent = msg;
+          el.className = 'on';
+        }
+        window.__bootError = show;
+        var c = document.createElement('canvas');
+        if (!c.getContext('webgl2')) show('This browser has WebGL 2 turned off or unsupported, so the city can’t be drawn. Try an up-to-date Chrome, Safari or Firefox.');
+        window.addEventListener('error', function (e) { if (!window.__voxelStarted) show('Voxel City couldn’t start: ' + (e.message || 'unknown error')); });
+        window.addEventListener('unhandledrejection', function (e) { if (!window.__voxelStarted) show('Voxel City couldn’t start: ' + (e.reason && e.reason.message || e.reason)); });
+        setTimeout(function () { if (!window.__voxelStarted) show('Voxel City is taking unusually long to start. If this stays, reload the page.'); }, 25000);
+      })();
+    </script>
   </body>
 </html>

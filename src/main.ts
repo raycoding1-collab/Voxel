@@ -142,7 +142,14 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && app) app.last = performance.now();
 });
 
-start(cfg.seed || randomSeedString());
+try {
+  start(cfg.seed || randomSeedString());
+  (window as unknown as Record<string, unknown>).__voxelStarted = true;
+} catch (e) {
+  const msg = e instanceof Error ? e.message : String(e);
+  (window as unknown as { __bootError?: (m: string) => void }).__bootError?.(`Voxel City couldn’t start: ${msg}`);
+  throw e;
+}
 
 // dev / test hooks (always reflect the running city)
 (window as unknown as Record<string, unknown>).__voxel = {
