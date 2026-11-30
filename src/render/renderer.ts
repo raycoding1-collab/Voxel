@@ -16,6 +16,7 @@ import { LifeRenderer } from './instanced/life';
 import { Particles, LightPools, Precipitation } from './effects';
 import { Building } from '../sim/development';
 import { hash3, Rng } from '../core/rng';
+import { PostFX } from './post/composer';
 
 export interface FrameInfo {
   /** Interpolated sim time (seconds). */
@@ -55,6 +56,13 @@ export class CityRenderer {
   private emitterCache: Building[] = [];
   private emitterVersion = -1;
   private fxRng = new Rng('fx', 'emit');
+  readonly post: PostFX;
+  /** Adaptive resolution: scale applied to the device pixel ratio. */
+  private resScale = 1;
+  private maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  private slowFrames = 0;
+  private fastFrames = 0;
+  adaptive = true;
   readonly dn: DayNightState = createDayNightState();
   readonly infoTex: THREE.DataTexture;
   private waterMat: THREE.MeshStandardMaterial;
@@ -64,14 +72,15 @@ export class CityRenderer {
 
   constructor(readonly canvas: HTMLCanvasElement, readonly sim: Simulation) {
     const W = sim.world.W, D = sim.world.D;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.info.autoReset = false;
 
     this.camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.5, 6000);
     const f = sim.terrain.founding;
@@ -123,6 +132,8 @@ export class CityRenderer {
     this.scene.add(this.life.group);
     this.scene.add(this.particles.mesh, this.pools.mesh, this.precip.mesh);
 
+    const dpr = this.renderer.getPixelRatio();
+    this.post = new PostFX(this.renderer, Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr));
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -185,7 +196,7 @@ export class CityRenderer {
     const pools = this.pools;
     pools.begin();
     if (street > 0.01) {
-      const a = street * 0.5;
+      const a = street * 0.38;
       for (const l of this.sim.roads.lamps) {
         if (l.t > t) continue;
         const dx = [1, 0, -1, 0][l.dir], dz = [0, 1, 0, -1][l.dir];
@@ -196,7 +207,7 @@ export class CityRenderer {
       const h = this.life.headlights;
       for (let i = 0; i < this.life.headlightCount; i++) {
         const x = h[i * 4], y = h[i * 4 + 1], z = h[i * 4 + 2], hd = h[i * 4 + 3];
-        pools.add(x + Math.cos(hd) * 3.3, y + 0.05, z + Math.sin(hd) * 3.3, 5.2, 2.6, -hd, 1.0, 0.93, 0.78, 0.42 * night);
+        pools.add(x + Math.cos(hd) * 3.1, y + 0.05, z + Math.sin(hd) * 3.1, 4.6, 2.2, -hd, 1.0, 0.93, 0.8, 0.24 * night);
       }
     }
     pools.end();
@@ -216,7 +227,20 @@ export class CityRenderer {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.maxDpr * this.resScale);
     this.renderer.setSize(w, h, false);
+    const dpr = this.renderer.getPixelRatio();
+    this.post.setSize(Math.round(w * dpr), Math.round(h * dpr));
+  }
+
+  /** Keep 60 fps: lower internal resolution when frames are slow, raise it back when there's headroom. */
+  private adapt(realDt: number) {
+    if (!this.adaptive || realDt <= 0) return;
+    if (realDt > 1 / 45) { this.slowFrames++; this.fastFrames = 0; }
+    else if (realDt < 1 / 70) { this.fastFrames++; this.slowFrames = 0; }
+    else { this.slowFrames = Math.max(0, this.slowFrames - 1); this.fastFrames = 0; }
+    if (this.slowFrames > 90 && this.resScale > 0.6) { this.resScale = Math.max(0.6, this.resScale - 0.1); this.slowFrames = 0; this.resize(); }
+    else if (this.fastFrames > 240 && this.resScale < 1) { this.resScale = Math.min(1, this.resScale + 0.1); this.fastFrames = 0; this.resize(); }
   }
 
   frame(fi: FrameInfo) {
@@ -256,11 +280,17 @@ export class CityRenderer {
     this.sites.update(fi.time);
     this.life.update(fi.alpha, fi.time, dn.night, this.sim.terrain.waterLevel);
     this.updateEffects(fi, dn.streetLights, dn.night);
-    this.controls.update();
 
+    // focus follows the orbit target (the director keeps it on the action)
+    this.post.settings.focusDist = this.camera.position.distanceTo(this.controls.target);
+    this.post.settings.bloom = 0.35 + dn.night * 0.55;
+    this.post.settings.exposure = dn.exposure;
+    this.post.settings.tilt = 0.45;
     const r0 = performance.now();
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.info.reset();
+    this.post.render(this.scene, this.camera, fi.time);
     const r1 = performance.now();
+    this.adapt(fi.realDt);
     this.perf.renderMs = r1 - r0;
     this.perf.frameMs = r1 - t0;
     this.perf.calls = this.renderer.info.render.calls;

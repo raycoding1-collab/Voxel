@@ -12,6 +12,8 @@ export interface Config {
   noDirector: boolean;
   /** Dev: after warping, keep in-flight blocks and pause (to inspect animations). */
   freeze: boolean;
+  /** Dev: disable adaptive resolution (screenshots). */
+  fixedRes: boolean;
 }
 
 export const SIM_HZ = 20;
@@ -40,5 +42,6 @@ export function readConfig(search: string): Config {
     tod: tod !== null && Number.isFinite(tod) ? tod : null,
     noDirector: p.has('nodirector'),
     freeze: p.has('freeze'),
+    fixedRes: p.has('fixedres'),
   };
 }

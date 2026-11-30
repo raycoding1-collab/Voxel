@@ -25,16 +25,17 @@ const url = new URL(`http://localhost:${server.resolvedUrls?.local?.[0] ? new UR
 url.searchParams.set('seed', seed);
 for (const k of ['warp', 'tod', 'size', 'height', 'speed']) if (args[k]) url.searchParams.set(k, args[k]);
 if (args.extra) for (const kv of args.extra.split('&')) { const [k, v] = kv.split('='); url.searchParams.set(k, v ?? ''); }
-url.searchParams.set('nodirector', '1');
+if (!args.director) url.searchParams.set('nodirector', '1');
+url.searchParams.set('fixedres', '1');
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 const errors = [];
 page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall due to ReadPixels')) errors.push(`[${m.type()}] ${m.text()}`); });
-page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+page.on('pageerror', (e) => { errors.push(`[pageerror] ${e.message}`); console.log('PAGEERROR', e.message, e.stack?.split('\n').slice(0, 3).join(' | ')); });
 const t0 = Date.now();
 await page.goto(url.toString());
-await page.waitForFunction(() => window.__voxel && window.__voxel.ready, null, { timeout: 180000 });
+await page.waitForFunction(() => window.__voxel && window.__voxel.ready, null, { timeout: 180000 }).catch((e) => { console.log('NOT READY', errors.join('\n')); throw e; });
 console.log(`ready in ${Date.now() - t0} ms  url=${url.search}`);
 
 for (const v of views) {
@@ -84,6 +85,7 @@ for (const v of views) {
     }
   }, v);
   await page.waitForTimeout(Number(args.settle ?? 1500));
+  if (args.keys) for (const k of args.keys.split(',')) await page.keyboard.press(k);
   await page.waitForFunction(() => window.__voxel.ready, null, { timeout: 60000 });
   const file = `${out}/${name}-${v.replace(/[^a-z0-9]+/gi, '_')}.png`;
   await page.screenshot({ path: file });

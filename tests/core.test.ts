@@ -36,6 +36,23 @@ describe('mesher', () => {
 });
 
 describe('simulation determinism', () => {
+  it('ambient life and fast-forward never change the city', () => {
+    const steps = 20 * 900; // 15 sim-minutes: roads, plots, construction, redevelopment
+    const a = new Simulation({ seed: 'gamma', W: 160, D: 160, H: 64, headless: true });
+    for (let i = 0; i < steps; i++) a.step();
+    a.placer.flush();
+    const b = new Simulation({ seed: 'gamma', W: 160, D: 160, H: 64, headless: false });
+    for (let i = 0; i < steps; i++) {
+      b.step();
+      if (i % 97 === 0) b.roads.getGraph(); // observers reading state mid-run
+    }
+    b.placer.flush();
+    expect(b.traffic.cars.length).toBeGreaterThan(0);
+    expect(a.world.hash()).toBe(b.world.hash());
+    expect(a.city.population).toBe(b.city.population);
+    expect(a.dev.buildings.length).toBe(b.dev.buildings.length);
+  });
+
   it('same seed ⇒ same world; different seed ⇒ different world', () => {
     const run = (seed: string) => {
       const s = new Simulation({ seed, W: 128, D: 128, H: 64, headless: true });

@@ -41,7 +41,7 @@ export class Sky {
           float g = smoothstep(0.38, 0.95, h);
           vec3 col = mix(uBot, uTop, g);
           // horizon haze below
-          col = mix(col, uBot * 0.92, smoothstep(0.5, 0.2, h));
+          col = mix(col, mix(uBot, vec3(dot(uBot, vec3(0.333))), 0.35) * 0.74, smoothstep(0.5, 0.15, h));
           // sun glow
           float sd = max(dot(d, normalize(uSunDir)), 0.0);
           col += uSunColor * (pow(sd, 6.0) * 0.18 + pow(sd, 60.0) * 0.35) * uSunVis;

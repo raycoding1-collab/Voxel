@@ -1,0 +1,43 @@
+:root {
+  --glass: rgba(18, 22, 30, 0.42);
+  --glass-hi: rgba(255, 255, 255, 0.14);
+  --ink: #f4f1ea;
+  --ink-dim: rgba(244, 241, 234, 0.62);
+  --accent: #f2c46d;
+}
+#ui { position: fixed; inset: 0; pointer-events: none; font-family: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+#ui.hidden > * { opacity: 0 !important; pointer-events: none !important; }
+#ui > * { transition: opacity 0.5s ease; }
+.panel { position: absolute; background: var(--glass); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--glass-hi); border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.18); }
+.stats { top: 22px; left: 22px; padding: 16px 20px 14px; min-width: 210px; }
+.stats .name { font-size: 21px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 2px; }
+.stats .date { font-size: 12.5px; color: var(--ink-dim); font-weight: 500; letter-spacing: 0.02em; display: flex; gap: 8px; align-items: center; }
+.stats .date .clock { font-variant-numeric: tabular-nums; color: var(--ink); }
+.stats .grid { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin-top: 12px; font-size: 13px; }
+.stats .grid .k { color: var(--ink-dim); }
+.stats .grid .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.stats .weather { margin-top: 10px; font-size: 12px; color: var(--ink-dim); display: flex; gap: 6px; align-items: center; }
+.bar { left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px; pointer-events: auto; border-radius: 999px; }
+.bar button { all: unset; cursor: pointer; height: 36px; min-width: 36px; padding: 0 10px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--ink); font-size: 13px; font-weight: 600; transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease; }
+.bar button:hover { background: rgba(255,255,255,0.12); }
+.bar button:active { transform: scale(0.94); }
+.bar button svg { width: 17px; height: 17px; }
+.bar .sep { width: 1px; height: 22px; background: var(--glass-hi); margin: 0 4px; }
+.bar .speeds { display: flex; background: rgba(0,0,0,0.18); border-radius: 999px; padding: 3px; }
+.bar .speeds button { height: 30px; min-width: 40px; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.bar .speeds button.on { background: var(--ink); color: #1b1f27; }
+.bar .seed { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12.5px; color: var(--ink-dim); padding: 0 12px; letter-spacing: 0.04em; }
+.bar .seed:hover { color: var(--ink); }
+.caption { position: absolute; left: 50%; top: 9%; transform: translate(-50%, 8px); text-align: center; opacity: 0; transition: opacity 1.2s ease, transform 1.2s ease; text-shadow: 0 2px 18px rgba(0,0,0,0.45); }
+.caption.show { opacity: 1; transform: translate(-50%, 0); }
+.caption .kicker { font-size: 12px; letter-spacing: 0.32em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.caption .title { font-size: 30px; font-weight: 650; letter-spacing: -0.015em; margin-top: 6px; }
+.hint { position: absolute; right: 22px; bottom: 30px; font-size: 11.5px; color: var(--ink-dim); text-shadow: 0 1px 8px rgba(0,0,0,0.4); letter-spacing: 0.02em; }
+.hint kbd { font-family: inherit; border: 1px solid var(--glass-hi); border-radius: 5px; padding: 1px 5px; margin: 0 2px; background: rgba(0,0,0,0.2); }
+.perf { top: 22px; right: 22px; padding: 10px 14px; font: 11.5px/1.55 ui-monospace, 'SF Mono', Menlo, monospace; color: var(--ink-dim); white-space: pre; display: none; }
+.perf.on { display: block; }
+.toast { left: 50%; bottom: 86px; transform: translateX(-50%); padding: 7px 14px; font-size: 12.5px; opacity: 0; transition: opacity 0.3s; }
+.toast.show { opacity: 1; }
+#fade { position: fixed; inset: 0; background: #0b0f1c; pointer-events: none; transition: opacity 1.6s ease; z-index: 10; }
+#fade.out { opacity: 0; }
+@media (max-width: 640px) { .stats { transform: scale(0.85); transform-origin: top left; } .hint { display: none; } .bar .seed { display: none; } }

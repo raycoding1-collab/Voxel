@@ -1,0 +1,161 @@
+import './hud.css';
+import '@fontsource-variable/inter';
+import { Simulation } from '../sim/simulation';
+import { FixedClock } from '../core/clock';
+import { DAYS_PER_YEAR } from '../config';
+import { SimEvent } from '../core/events';
+
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
+  dice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
+};
+const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+const WEATHER: Record<string, string> = { clear: 'Clear skies', cloudy: 'Overcast', rain: 'Rain', snow: 'Snow' };
+export const SPEEDS = [1, 2, 5, 10, 20];
+
+export interface HudActions {
+  newSeed(): void;
+  restart(): void;
+}
+
+/** Minimal overlay. Reads simulation state; the only things it changes are clock speed/pause and reloads. */
+export class Hud {
+  private root: HTMLElement;
+  private el: Record<string, HTMLElement> = {};
+  private captionTimer = 0;
+  private captionQueue: Array<{ kicker: string; title: string }> = [];
+  private shown = new Set<string>();
+  private perfOn = false;
+  private toastTimer = 0;
+
+  constructor(private sim: Simulation, private clock: FixedClock, name: string, private actions: HudActions, private perf: () => string) {
+    this.root = document.getElementById('ui')!;
+    this.root.innerHTML = `
+      <div class="panel stats">
+        <div class="name">${name}</div>
+        <div class="date"><span data-k="date"></span><span>·</span><span class="clock" data-k="clock"></span></div>
+        <div class="grid">
+          <span class="k">Population</span><span class="v" data-k="pop"></span>
+          <span class="k">Buildings</span><span class="v" data-k="bld"></span>
+          <span class="k">Roads</span><span class="v" data-k="roads"></span>
+          <span class="k">Under construction</span><span class="v" data-k="sites"></span>
+        </div>
+        <div class="weather" data-k="weather"></div>
+      </div>
+      <div class="panel bar">
+        <button data-k="play" title="Play / pause (Space)"></button>
+        <div class="speeds" data-k="speeds">${SPEEDS.map((s, i) => `<button data-speed="${s}" title="${s}× (${i + 1})">${s}×</button>`).join('')}</div>
+        <div class="sep"></div>
+        <button data-k="seed" class="seed" title="Copy link to this city"></button>
+        <button data-k="new" title="New city (N)">${ICON.dice}</button>
+        <button data-k="restart" title="Restart (R)">${ICON.restart}</button>
+      </div>
+      <div class="caption" data-k="caption"><div class="kicker" data-k="kicker"></div><div class="title" data-k="title"></div></div>
+      <div class="hint"><kbd>H</kbd> hide UI · <kbd>F</kbd> stats · drag to look around</div>
+      <div class="panel perf" data-k="perf"></div>
+      <div class="panel toast" data-k="toast"></div>`;
+    this.root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
+    this.el.seed.textContent = `#${sim.seed}`;
+    this.el.play.addEventListener('click', () => this.togglePause());
+    this.el.speeds.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => this.setSpeed(Number(b.dataset.speed))));
+    this.el.new.addEventListener('click', () => actions.newSeed());
+    this.el.restart.addEventListener('click', () => actions.restart());
+    this.el.seed.addEventListener('click', () => {
+      navigator.clipboard?.writeText(location.href).then(() => this.toast('Link copied'), () => this.toast(location.href));
+    });
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    sim.events.on((e) => this.onEvent(e));
+    this.refreshControls();
+    this.caption(`Year 1 · ${SEASONS[0]}`, name);
+  }
+
+  private onKey(e: KeyboardEvent) {
+    if (e.target instanceof HTMLInputElement) return;
+    const k = e.key.toLowerCase();
+    if (k === 'h') this.root.classList.toggle('hidden');
+    else if (k === 'f') { this.perfOn = !this.perfOn; this.el.perf.classList.toggle('on', this.perfOn); }
+    else if (k === ' ') { e.preventDefault(); this.togglePause(); }
+    else if (k === 'n') this.actions.newSeed();
+    else if (k === 'r') this.actions.restart();
+    else if (k >= '1' && k <= '5') this.setSpeed(SPEEDS[Number(k) - 1]);
+  }
+
+  togglePause() {
+    this.clock.paused = !this.clock.paused;
+    this.refreshControls();
+  }
+
+  setSpeed(s: number) {
+    this.clock.speed = s;
+    this.clock.paused = false;
+    this.refreshControls();
+  }
+
+  private refreshControls() {
+    this.el.play.innerHTML = this.clock.paused ? ICON.play : ICON.pause;
+    this.el.speeds.querySelectorAll<HTMLElement>('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.speed) === this.clock.speed && !this.clock.paused));
+  }
+
+  private toast(msg: string) {
+    this.el.toast.textContent = msg;
+    this.el.toast.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => this.el.toast.classList.remove('show'), 1600);
+  }
+
+  private onEvent(e: SimEvent) {
+    const once = (key: string, kicker: string, title: string) => {
+      if (this.shown.has(key)) return;
+      this.shown.add(key);
+      this.caption(kicker, title);
+    };
+    const when = this.dateLabel();
+    if (e.type === 'buildingDone' && e.label === 'town hall') once('townhall', when, 'The town hall opens');
+    else if (e.type === 'bridge') once('bridge' + Math.round(e.x / 40) + Math.round(e.z / 40), when, this.shown.has('bridge-any') ? 'Another bridge' : 'A bridge spans the water');
+    else if (e.type === 'milestone' && e.label === 'first skyscraper') once('tower', when, 'The first skyscraper');
+    else if (e.type === 'buildingDone' && e.label === 'church') once('church', when, 'A church is consecrated');
+    else if (e.type === 'buildingDone' && e.label === 'harbor') once('harbor', when, 'The harbour opens');
+    else if (e.type === 'demolish') once('redev', when, 'Old houses make way for the new');
+    if (e.type === 'bridge') this.shown.add('bridge-any');
+  }
+
+  private caption(kicker: string, title: string) {
+    this.captionQueue.push({ kicker, title });
+  }
+
+  private dateLabel() {
+    const s = this.sim;
+    return `Year ${s.year + 1} · Day ${s.dayOfYear + 1}`;
+  }
+
+  update(realDt: number) {
+    const s = this.sim;
+    const tod = s.timeOfDay;
+    const hh = Math.floor(tod * 24), mm = Math.floor((tod * 24 - hh) * 60);
+    this.el.date.textContent = `Year ${s.year + 1} · Day ${s.dayOfYear + 1} of ${DAYS_PER_YEAR} · ${SEASONS[Math.floor(s.season) % 4]}`;
+    this.el.clock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    this.el.pop.textContent = s.city.population.toLocaleString('en-US');
+    this.el.bld.textContent = s.city.buildings.toLocaleString('en-US');
+    const km = (s.roads.totalLength * 1.5) / 1000;
+    this.el.roads.textContent = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
+    this.el.sites.textContent = String(s.dev.construction.active);
+    const w = s.weather;
+    this.el.weather.textContent = `${WEATHER[w.today] ?? ''}${w.snowCover > 0.3 ? ' · snow on the ground' : ''}`;
+    if (this.perfOn) this.el.perf.textContent = this.perf();
+    // captions: one at a time, held for a few seconds
+    this.captionTimer -= realDt;
+    if (this.captionTimer <= 0) {
+      const cap = this.el.caption;
+      if (cap.classList.contains('show')) { cap.classList.remove('show'); this.captionTimer = 1.4; }
+      else if (this.captionQueue.length) {
+        const c = this.captionQueue.shift()!;
+        this.el.kicker.textContent = c.kicker;
+        this.el.title.textContent = c.title;
+        cap.classList.add('show');
+        this.captionTimer = 4.5;
+      }
+    }
+  }
+}
