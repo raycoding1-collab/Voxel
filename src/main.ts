@@ -28,7 +28,8 @@ if (cfg.warp > 0) {
   sim.headless = false;
   sim.prewarmLife(40);
 }
-const view = new CityRenderer(canvas, sim);
+const name = cityName(sim.seed, sim.terrain.feature);
+const view = new CityRenderer(canvas, sim, name);
 if (cfg.fixedRes) view.adaptive = false;
 const director = new Director(sim, view.camera, view.controls);
 if (cfg.noDirector) director.enabled = false;
@@ -45,7 +46,7 @@ function goto(seed: string) {
   p.delete('warp');
   setTimeout(() => { location.search = p.toString(); }, 700);
 }
-const hud = new Hud(sim, clock, cityName(sim.seed, sim.terrain.feature), {
+const hud = new Hud(sim, clock, name, {
   newSeed: () => goto(randomSeedString()),
   restart: () => goto(sim.seed),
 }, () => {

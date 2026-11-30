@@ -55,6 +55,15 @@ for (const v of views) {
       const c = cars[Math.floor(cars.length * 0.37)];
       if (c) cam = [c.x + 12, c.y + 20, c.z + 15, c.x, c.y, c.z];
     }
+    else if (v.startsWith('b-')) {
+      const type = v.slice(2);
+      const bs = s.dev.buildings.filter((b) => b.alive && b.type === type);
+      const b = bs[Math.floor(bs.length * 0.5)];
+      if (b) {
+        const fx = (b.foot.x0 + b.foot.x1) / 2, fz = (b.foot.z0 + b.foot.z1) / 2, hh = b.topY - b.baseY;
+        cam = [fx + 14 + hh * 0.5, b.baseY + 10 + hh * 0.8, fz + 18 + hh * 0.5, fx, b.baseY + hh * 0.35, fz];
+      }
+    }
     else if (v === 'ped') {
       const ps = s.pedestrians.peds.filter((p) => !p.cross);
       const p = ps[Math.floor(ps.length * 0.5)];

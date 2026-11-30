@@ -65,8 +65,9 @@ export function house(rng: Rng, plot: Plot): Blueprint {
   if (rng.chance(0.85)) {
     const cu = alongU ? (rng.chance(0.5) ? r.u0 + 1 : r.u1 - 1) : clampi(Math.floor((r.u0 + r.u1) / 2) + rng.int(-1, 1), r.u0 + 1, r.u1 - 1);
     const cv = alongU ? clampi(Math.floor((r.v0 + r.v1) / 2) + rng.int(-1, 1), r.v0 + 1, r.v1 - 1) : (rng.chance(0.5) ? r.v0 + 1 : r.v1 - 1);
-    for (let y = top + 1; y <= ridge + 1; y++) c.set(cu, y, cv, B.CHIMNEY);
-    c.emitters.push({ u: cu, y: ridge + 2, v: cv, kind: 0 });
+    const chTop = Math.min(ridge, top + 1 + Math.max(1, ridge - top - 1));
+    for (let y = top + 1; y <= chTop; y++) c.set(cu, y, cv, B.CHIMNEY);
+    c.emitters.push({ u: cu, y: chTop + 1, v: cv, kind: 0 });
   }
   frontGarden(c, rng, doorU, r.v0, s);
   // back garden: trees, maybe a shed
@@ -126,8 +127,8 @@ export function rowhouses(rng: Rng, plot: Plot): Blueprint {
   }
   const ridge = gableRoof(c, r, top + 1, roof, B.WALL_CREAM, true);
   for (const e of c.emitters) {
-    for (let y = top + 1; y <= ridge + 1; y++) c.set(e.u, y, e.v, B.CHIMNEY);
-    e.y = ridge + 2;
+    for (let y = top + 1; y <= ridge; y++) c.set(e.u, y, e.v, B.CHIMNEY);
+    e.y = ridge + 1;
   }
   if (c.fd - r.v1 >= 3) for (let i = 0; i < n; i++) if (rng.chance(0.6)) c.plant(startU + i * unitW + 2, rng.int(r.v1 + 2, c.fd - 1), rng.pick([TREE_TYPES.ROUND, TREE_TYPES.BUSH, TREE_TYPES.BIRCH]));
   return c.bake({ foot: [r.u0, r.v0, r.u1, r.v1], crane: false, residents: n * storeys * 5, jobs: 0, label: 'rowhouses', type: 'rowhouse', level: 2 });

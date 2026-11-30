@@ -109,7 +109,7 @@ export class PostFX {
       float linDepth(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
       float coc(vec2 uv) {
         float d = linDepth(texture2D(tDepth, uv).r);
-        float c = abs(d - uFocus) / (d + uFocus) * 3.2;
+        float c = abs(d - uFocus) / (d + uFocus) * 2.6;
         float band = smoothstep(0.18, 0.95, abs(uv.y - 0.5) * 2.0) * uTilt;
         return clamp(max(c, band) * uAmount, 0.0, 1.0);
       }

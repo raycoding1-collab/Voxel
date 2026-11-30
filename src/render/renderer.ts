@@ -17,6 +17,7 @@ import { Particles, LightPools, Precipitation } from './effects';
 import { Building } from '../sim/development';
 import { hash3, Rng } from '../core/rng';
 import { PostFX } from './post/composer';
+import { Birds } from './instanced/birds';
 
 export interface FrameInfo {
   /** Interpolated sim time (seconds). */
@@ -49,6 +50,7 @@ export class CityRenderer {
   readonly lamps: LampRenderer;
   readonly sites: SiteRenderer;
   readonly life: LifeRenderer;
+  readonly birds: Birds;
   readonly particles = new Particles();
   readonly pools = new LightPools();
   readonly precip = new Precipitation();
@@ -70,7 +72,7 @@ export class CityRenderer {
   private fpsAcc = 0;
   private fpsFrames = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly sim: Simulation) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly sim: Simulation, cityName = '') {
     const W = sim.world.W, D = sim.world.D;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -121,7 +123,9 @@ export class CityRenderer {
 
     this.trees = new TreeRenderer(this.env, sim.trees);
     this.scene.add(this.trees.group);
-    this.scene.add(createPlinth(W, D));
+    this.scene.add(createPlinth(W, D, cityName, `founded on seed ${sim.seed}`));
+    this.birds = new Birds(sim);
+    this.scene.add(this.birds.mesh);
     this.falling = new FallingRenderer(this.env, sim.placer, sim.world, this.chunks);
     this.scene.add(this.falling.mesh);
     this.lamps = new LampRenderer(this.env, sim.roads);
@@ -279,13 +283,14 @@ export class CityRenderer {
     this.sites.night = dn.night;
     this.sites.update(fi.time);
     this.life.update(fi.alpha, fi.time, dn.night, this.sim.terrain.waterLevel);
+    this.birds.update(fi.time, dn.night, fi.rain + fi.snowfall);
     this.updateEffects(fi, dn.streetLights, dn.night);
 
     // focus follows the orbit target (the director keeps it on the action)
     this.post.settings.focusDist = this.camera.position.distanceTo(this.controls.target);
     this.post.settings.bloom = 0.35 + dn.night * 0.55;
     this.post.settings.exposure = dn.exposure;
-    this.post.settings.tilt = 0.45;
+    this.post.settings.tilt = 0.38;
     const r0 = performance.now();
     this.renderer.info.reset();
     this.post.render(this.scene, this.camera, fi.time);
