@@ -4,11 +4,14 @@ import { Simulation } from '../sim/simulation';
 import { FixedClock } from '../core/clock';
 import { DAYS_PER_YEAR } from '../config';
 import { SimEvent } from '../core/events';
+import { fullscreenSupported, isFullscreen, enterFullscreen, toggleFullscreen, isStandalone, isIOS } from './fullscreen';
 
 const ICON = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
   dice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  fsOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  fsOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
   restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
 };
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
@@ -38,6 +41,10 @@ export class Hud {
     if (!d) return;
     const tap = Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && performance.now() - d.t < 350;
     if (!tap) return;
+    if (this.mobile && !this.fsTried && fullscreenSupported() && !isFullscreen() && !isStandalone()) {
+      this.fsTried = true;
+      enterFullscreen();
+    }
     if (this.isIdle()) this.wake();
     else if (e.pointerType !== 'mouse') this.sleep();
   };
@@ -48,9 +55,16 @@ export class Hud {
   private activity = -1e9;
   private clockS = 0;
   private hovering = false;
+  private fsTried = false;
+  private hintMs = 0;
+  private hintTimer = 0;
+  private mobile: boolean;
+  private onFsChange = () => this.refreshFs();
+  private onDbl = () => { if (!this.mobile && fullscreenSupported()) toggleFullscreen(); };
   private downAt: { x: number; y: number; t: number } | null = null;
 
   constructor(private sim: Simulation, private clock: FixedClock, name: string, private actions: HudActions, private perf: () => string, private canvas: HTMLCanvasElement, mobile = false) {
+    this.mobile = mobile;
     this.root = document.getElementById('ui')!;
     this.root.classList.toggle('mobile', mobile);
     this.root.classList.remove('hidden');
@@ -75,6 +89,7 @@ export class Hud {
         <button data-k="seed" class="seed" title="Copy this city's seed"></button>
         <button data-k="new" title="New city (N)" aria-label="New city">${ICON.dice}</button>
         <button data-k="restart" title="Restart (R)" aria-label="Restart">${ICON.restart}</button>
+        <button data-k="fs" title="Full screen (double-click)" aria-label="Full screen">${ICON.fsOn}</button>
       </div>
       <div class="caption" data-k="caption"><div class="kicker" data-k="kicker"></div><div class="title" data-k="title"></div></div>
       <div class="hint"><kbd>H</kbd> keep hidden · <kbd>F</kbd> stats · drag to look around</div>
@@ -104,7 +119,21 @@ export class Hud {
       el.addEventListener('pointerleave', () => { this.hovering = false; this.activity = this.clockS; });
       el.addEventListener('pointerdown', () => this.wake());
     }
-    if (mobile) setTimeout(() => this.el.touchHint.classList.add('gone'), 6000);
+    // full screen: first tap on phones, button + double-click everywhere; iPhones get the home-screen tip
+    const canFs = fullscreenSupported() && !isStandalone();
+    this.el.fs.style.display = canFs ? '' : 'none';
+    this.el.fs.addEventListener('click', () => { toggleFullscreen(); this.wake(); });
+    canvas.addEventListener('dblclick', this.onDbl);
+    document.addEventListener('fullscreenchange', this.onFsChange);
+    document.addEventListener('webkitfullscreenchange', this.onFsChange);
+    if (mobile) {
+      if (canFs) this.el.touchHint.textContent = 'Tap for full screen · drag to look around · pinch to zoom';
+      else if (isIOS() && !isStandalone()) {
+        this.el.touchHint.innerHTML = 'For full screen: tap <b>Share</b> → <b>Add to Home Screen</b>';
+        this.el.touchHint.classList.add('wrap');
+      }
+      this.hintMs = isIOS() && !canFs ? 12000 : 6000;
+    }
     sim.events.on((e) => this.onEvent(e));
     this.refreshControls();
     this.caption(`Year 1 · ${SEASONS[0]}`, name);
@@ -127,8 +156,22 @@ export class Hud {
     this.canvas.removeEventListener('pointerdown', this.onDown);
     this.canvas.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointermove', this.onMove);
+    this.canvas.removeEventListener('dblclick', this.onDbl);
+    document.removeEventListener('fullscreenchange', this.onFsChange);
+    document.removeEventListener('webkitfullscreenchange', this.onFsChange);
     document.body.classList.remove('ui-idle');
     clearTimeout(this.toastTimer);
+    clearTimeout(this.hintTimer);
+  }
+
+  /** Called once the city is on screen: start the hint's clock now, not while loading. */
+  onRevealed() {
+    if (this.hintMs) this.hintTimer = window.setTimeout(() => this.el.touchHint.classList.add('gone'), this.hintMs);
+  }
+
+  private refreshFs() {
+    this.el.fs.innerHTML = isFullscreen() ? ICON.fsOff : ICON.fsOn;
+    this.el.fs.title = isFullscreen() ? 'Exit full screen' : 'Full screen (double-click)';
   }
 
   isIdle() {
@@ -170,6 +213,7 @@ export class Hud {
     this.el.toast.textContent = msg;
     this.el.toast.classList.add('show');
     clearTimeout(this.toastTimer);
+    clearTimeout(this.hintTimer);
     this.toastTimer = window.setTimeout(() => this.el.toast.classList.remove('show'), 1600);
   }
 

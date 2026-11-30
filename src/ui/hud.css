@@ -69,5 +69,7 @@ body.ui-idle #scene { cursor: none; }
 #ui.mobile .hint { display: none; }
 #ui.mobile .hint-touch { display: block; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--ink-dim); text-shadow: 0 1px 8px rgba(0,0,0,0.5); transition: opacity 1s ease; white-space: nowrap; }
 #ui.mobile .hint-touch.gone { opacity: 0; }
+#ui.mobile .hint-touch.wrap { white-space: normal; width: max-content; max-width: calc(100vw - 40px); text-align: center; padding: 8px 14px; border-radius: 12px; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--glass-hi); color: var(--ink); }
 #ui.mobile .perf { top: auto; bottom: calc(80px + env(safe-area-inset-bottom)); right: 12px; font-size: 10.5px; }
 @media (max-width: 370px) { #ui.mobile .bar .speeds button { min-width: 33px; font-size: 11.5px; } #ui.mobile .bar button { min-width: 38px; } }
+#ui.mobile .bar .speeds button[data-speed="2"], #ui.mobile .bar .speeds button[data-speed="10"] { display: none; }

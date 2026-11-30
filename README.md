@@ -44,6 +44,12 @@ them away immediately).
 | `fixedres` | dev: disable adaptive resolution |
 | `mobile` / `desktop` | force the phone or desktop quality profile |
 
+Full screen: on Android the first tap switches to full screen; on desktop use the
+full-screen button or double-click. iPhone Safari has no full-screen mode for
+web pages, so iPhones get a tip to use Share → Add to Home Screen, which then
+opens the city like an app without browser bars (web app manifest + icons in
+`public/`).
+
 On phones the app switches to a lighter profile automatically: a 192-voxel
 world, 2048 shadow map, fewer bloom levels and DOF taps, fewer cars and
 pedestrians, a wider lens in portrait, and a touch-first HUD (tap to show or

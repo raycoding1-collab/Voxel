@@ -97,6 +97,7 @@ function start(seed: string, speed = 1) {
     if (!run.revealed && view.chunks.stats.meshesBuilt >= sim.world.cx * sim.world.cy * sim.world.cz) {
       run.revealed = true;
       fade.classList.add('out');
+      run.hud.onRevealed();
     }
     const w = sim.weather;
     view.frame({
