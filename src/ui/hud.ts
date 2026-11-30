@@ -9,6 +9,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></svg>',
   dice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg>',
   restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/></svg>',
 };
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
@@ -30,10 +31,21 @@ export class Hud {
   private perfOn = false;
   private toastTimer = 0;
 
-  constructor(private sim: Simulation, private clock: FixedClock, name: string, private actions: HudActions, private perf: () => string) {
+  private onKeyBound = (e: KeyboardEvent) => this.onKey(e);
+  private onDown = (e: PointerEvent) => { this.downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; };
+  private onUp = (e: PointerEvent) => {
+    const d = this.downAt;
+    if (!d || !this.root.classList.contains('hidden')) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && performance.now() - d.t < 350) this.root.classList.remove('hidden');
+  };
+  private downAt: { x: number; y: number; t: number } | null = null;
+
+  constructor(private sim: Simulation, private clock: FixedClock, name: string, private actions: HudActions, private perf: () => string, private canvas: HTMLCanvasElement, mobile = false) {
     this.root = document.getElementById('ui')!;
+    this.root.classList.toggle('mobile', mobile);
+    this.root.classList.remove('hidden');
     this.root.innerHTML = `
-      <div class="panel stats">
+      <div class="panel stats" data-k="stats">
         <div class="name">${name}</div>
         <div class="date"><span data-k="date"></span><span>·</span><span class="clock" data-k="clock"></span></div>
         <div class="grid">
@@ -48,12 +60,14 @@ export class Hud {
         <button data-k="play" title="Play / pause (Space)"></button>
         <div class="speeds" data-k="speeds">${SPEEDS.map((s, i) => `<button data-speed="${s}" title="${s}× (${i + 1})">${s}×</button>`).join('')}</div>
         <div class="sep"></div>
-        <button data-k="seed" class="seed" title="Copy link to this city"></button>
-        <button data-k="new" title="New city (N)">${ICON.dice}</button>
-        <button data-k="restart" title="Restart (R)">${ICON.restart}</button>
+        <button data-k="seed" class="seed" title="Copy this city's seed"></button>
+        <button data-k="new" title="New city (N)" aria-label="New city">${ICON.dice}</button>
+        <button data-k="restart" title="Restart (R)" aria-label="Restart">${ICON.restart}</button>
+        <button data-k="hide" title="Hide UI (H) · tap anywhere to bring it back" aria-label="Hide interface">${ICON.eye}</button>
       </div>
       <div class="caption" data-k="caption"><div class="kicker" data-k="kicker"></div><div class="title" data-k="title"></div></div>
       <div class="hint"><kbd>H</kbd> hide UI · <kbd>F</kbd> stats · drag to look around</div>
+      <div class="hint-touch" data-k="touchHint">Drag to look around · pinch to zoom</div>
       <div class="panel perf" data-k="perf"></div>
       <div class="panel toast" data-k="toast"></div>`;
     this.root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
@@ -63,9 +77,20 @@ export class Hud {
     this.el.new.addEventListener('click', () => actions.newSeed());
     this.el.restart.addEventListener('click', () => actions.restart());
     this.el.seed.addEventListener('click', () => {
-      navigator.clipboard?.writeText(location.href).then(() => this.toast('Link copied'), () => this.toast(location.href));
+      const text = sim.seed;
+      try {
+        navigator.clipboard.writeText(text).then(() => this.toast(`Seed “${text}” copied`), () => this.toast(`Seed: ${text}`));
+      } catch { this.toast(`Seed: ${text}`); }
     });
-    window.addEventListener('keydown', (e) => this.onKey(e));
+    this.el.hide.addEventListener('click', () => {
+      this.root.classList.add('hidden');
+      if (mobile) this.toast('Tap anywhere to bring the controls back');
+    });
+    this.el.stats.addEventListener('click', () => { if (mobile) this.el.stats.classList.toggle('collapsed'); });
+    window.addEventListener('keydown', this.onKeyBound);
+    canvas.addEventListener('pointerdown', this.onDown);
+    canvas.addEventListener('pointerup', this.onUp);
+    if (mobile) setTimeout(() => this.el.touchHint.classList.add('gone'), 6000);
     sim.events.on((e) => this.onEvent(e));
     this.refreshControls();
     this.caption(`Year 1 · ${SEASONS[0]}`, name);
@@ -80,6 +105,13 @@ export class Hud {
     else if (k === 'n') this.actions.newSeed();
     else if (k === 'r') this.actions.restart();
     else if (k >= '1' && k <= '5') this.setSpeed(SPEEDS[Number(k) - 1]);
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this.onKeyBound);
+    this.canvas.removeEventListener('pointerdown', this.onDown);
+    this.canvas.removeEventListener('pointerup', this.onUp);
+    clearTimeout(this.toastTimer);
   }
 
   togglePause() {

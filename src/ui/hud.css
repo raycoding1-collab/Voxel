@@ -6,7 +6,11 @@
   --accent: #f2c46d;
 }
 #ui { position: fixed; inset: 0; pointer-events: none; font-family: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
-#ui.hidden > * { opacity: 0 !important; pointer-events: none !important; }
+#ui.hidden > *:not(.toast) { opacity: 0 !important; pointer-events: none !important; }
+.stats, .perf { margin-top: env(safe-area-inset-top); }
+.stats { margin-left: env(safe-area-inset-left); cursor: default; }
+.bar { margin-bottom: env(safe-area-inset-bottom); }
+.hint-touch { display: none; }
 #ui > * { transition: opacity 0.5s ease; }
 .panel { position: absolute; background: var(--glass); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--glass-hi); border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.18); }
 .stats { top: 22px; left: 22px; padding: 16px 20px 14px; min-width: 210px; }
@@ -40,4 +44,26 @@
 .toast.show { opacity: 1; }
 #fade { position: fixed; inset: 0; background: #0b0f1c; pointer-events: none; transition: opacity 1.6s ease; z-index: 10; }
 #fade.out { opacity: 0; }
-@media (max-width: 640px) { .stats { transform: scale(0.85); transform-origin: top left; } .hint { display: none; } .bar .seed { display: none; } }
+@media (max-width: 640px) { .hint { display: none; } .bar .seed { display: none; } }
+/* phones & tablets: compact, touch-first */
+#ui.mobile .stats { top: 12px; left: 12px; padding: 11px 14px 10px; min-width: 0; max-width: calc(100vw - 24px); border-radius: 14px; pointer-events: auto; }
+#ui.mobile .stats .name { font-size: 17px; }
+#ui.mobile .stats .date { font-size: 11.5px; flex-wrap: wrap; gap: 4px 6px; }
+#ui.mobile .stats .grid { font-size: 12px; gap: 3px 14px; margin-top: 8px; }
+#ui.mobile .stats .weather { margin-top: 6px; font-size: 11px; }
+#ui.mobile .stats.collapsed .grid, #ui.mobile .stats.collapsed .weather { display: none; }
+#ui.mobile .bar { bottom: 14px; gap: 2px; padding: 5px; max-width: calc(100vw - 16px); }
+#ui.mobile .bar button { height: 42px; min-width: 42px; padding: 0 8px; }
+#ui.mobile .bar .speeds { padding: 2px; }
+#ui.mobile .bar .speeds button { height: 38px; min-width: 37px; padding: 0 4px; font-size: 12.5px; }
+#ui.mobile .bar .sep { margin: 0 2px; }
+#ui.mobile .bar .seed { display: none; }
+#ui.mobile .caption { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); width: calc(100vw - 32px); }
+#ui.mobile .caption .kicker { font-size: 10.5px; letter-spacing: 0.24em; }
+#ui.mobile .caption .title { font-size: 21px; }
+#ui.mobile .toast { bottom: calc(76px + env(safe-area-inset-bottom)); white-space: nowrap; }
+#ui.mobile .hint { display: none; }
+#ui.mobile .hint-touch { display: block; position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom)); font-size: 12px; color: var(--ink-dim); text-shadow: 0 1px 8px rgba(0,0,0,0.5); transition: opacity 1s ease; white-space: nowrap; }
+#ui.mobile .hint-touch.gone { opacity: 0; }
+#ui.mobile .perf { top: auto; bottom: calc(80px + env(safe-area-inset-bottom)); right: 12px; font-size: 10.5px; }
+@media (max-width: 370px) { #ui.mobile .bar .speeds button { min-width: 33px; font-size: 11.5px; } #ui.mobile .bar button { min-width: 38px; } }

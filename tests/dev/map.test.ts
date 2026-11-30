@@ -9,7 +9,8 @@ const OUT = process.env.OUT ?? '/tmp/map.txt';
 
 it.skipIf(!process.env.DEVMAP)('dev map', async () => {
   const t0 = performance.now();
-  const sim = new Simulation({ seed: SEED, W: 256, D: 256, H: 64, headless: true });
+  const SZ = Number(process.env.SIZE ?? 256);
+  const sim = new Simulation({ seed: SEED, W: SZ, D: SZ, H: 64, headless: true });
   const t1 = performance.now();
   const steps = SECS * 20;
   for (let i = 0; i < steps; i++) sim.step();
@@ -17,8 +18,8 @@ it.skipIf(!process.env.DEVMAP)('dev map', async () => {
   const T = sim.tiles;
   const ch: Record<number, string> = { [Use.FREE]: '.', [Use.ROAD]: '#', [Use.SIDEWALK]: '+', [Use.BRIDGE]: '=', [Use.PLOT]: 'p', [Use.RESERVED]: 'R', [Use.WATER]: '~', [Use.PIER]: 'P', [Use.CORRIDOR]: 'c' };
   let s = '';
-  for (let z = 0; z < 256; z += 2) {
-    for (let x = 0; x < 256; x++) {
+  for (let z = 0; z < SZ; z += 2) {
+    for (let x = 0; x < SZ; x++) {
       const u = T.use[T.i(x, z)];
       const u2 = T.use[T.i(x, z + 1)];
       const pick = u === Use.FREE || u === Use.WATER ? u2 : u;

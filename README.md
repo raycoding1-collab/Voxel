@@ -5,6 +5,8 @@ grows, block by block, into a skyline. Leave it running on a second monitor.
 
 Vite + TypeScript + Three.js, no game engine.
 
+**Live:** https://raycoding1-collab.github.io/Voxel/ (works on phones; add `#yourseed` to pick a city)
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173
@@ -29,13 +31,22 @@ npm test           # unit + determinism tests (vitest)
 
 | | |
 |---|---|
-| `seed=abc` | city seed (written to the URL automatically; same seed ⇒ same city) |
+| `#abc` | city seed in the hash (written automatically; same seed ⇒ same city). `?seed=abc` also works |
 | `size=256` | world width/depth in voxels (96–512) |
 | `height=64` | world height (48–128) |
 | `warp=3000` | dev: fast-forward this many sim seconds on load |
 | `tod=0.8` | dev: pin the time of day (0 midnight, 0.25 sunrise, 0.5 noon) |
 | `nodirector` | dev: disable the auto camera |
 | `fixedres` | dev: disable adaptive resolution |
+| `mobile` / `desktop` | force the phone or desktop quality profile |
+
+On phones the app switches to a lighter profile automatically: a 192-voxel
+world, 2048 shadow map, fewer bloom levels and DOF taps, fewer cars and
+pedestrians, a wider lens in portrait, and a touch-first HUD (tap the city card
+to collapse it, the eye button hides the UI, tap anywhere to bring it back).
+
+Deploy: `npm run build:pages` writes the static site to `docs/`, which GitHub
+Pages serves from this branch.
 
 Time: one in-game day is 4 minutes at 1×, a year is 8 days (spring, summer,
 autumn, winter). The skyline matures around year 3 (≈5 minutes at 20×,

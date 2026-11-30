@@ -42,13 +42,22 @@ export class PostFX {
     bloom: 0.55, bloomThreshold: 1.0, dof: 1, focusDist: 80, tilt: 0.55, exposure: 1, saturation: 1.12, vignette: 0.32, grain: 0.025, warmth: 0.04,
   };
 
-  constructor(private renderer: THREE.WebGLRenderer, w: number, h: number) {
+  private hdr: boolean;
+
+  constructor(private renderer: THREE.WebGLRenderer, w: number, h: number, opts: { samples?: number; bloomLevels?: number; dofTaps?: number } = {}) {
+    // HDR targets need colour-buffer-float support (missing on some older phones): fall back to 8-bit
+    const ext = renderer.extensions;
+    this.hdr = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
+    const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const dt = new THREE.DepthTexture(w, h);
     dt.type = THREE.UnsignedIntType;
-    this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: dt, depthBuffer: true });
-    this.dofRT = new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { type: THREE.HalfFloatType, depthBuffer: false });
-    for (let i = 0; i < 6; i++) {
-      const rt = new THREE.WebGLRenderTarget(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1)), { type: THREE.HalfFloatType, depthBuffer: false });
+    this.sceneRT = new THREE.WebGLRenderTarget(w, h, { type, samples: opts.samples ?? 4, depthTexture: dt, depthBuffer: true });
+    this.dofRT = new THREE.WebGLRenderTarget(Math.ceil(w / 2), Math.ceil(h / 2), { type, depthBuffer: false });
+    if (!this.hdr) this.settings.bloomThreshold = 0.82;
+    const levels = opts.bloomLevels ?? 6;
+    const taps = opts.dofTaps ?? 28;
+    for (let i = 0; i < levels; i++) {
+      const rt = new THREE.WebGLRenderTarget(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1)), { type, depthBuffer: false });
       rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
       this.bloomRTs.push(rt);
     }
@@ -119,9 +128,9 @@ export class PostFX {
         float wsum = 1.0;
         float r = c0 * 9.0;
         const float GA = 2.39996323;
-        for (int i = 1; i < 28; i++) {
+        for (int i = 1; i < ${taps}; i++) {
           float fi = float(i);
-          float rr = sqrt(fi / 28.0) * r;
+          float rr = sqrt(fi / ${taps}.0) * r;
           vec2 o = vec2(cos(fi * GA), sin(fi * GA)) * rr * uTexel;
           vec2 uv = vUv + o;
           float cs = coc(uv);
@@ -171,6 +180,12 @@ export class PostFX {
       tColor: { value: null }, tDof: { value: null }, tBloom: { value: null }, uBloom: { value: 0.5 }, uExposure: { value: 1 },
       uSat: { value: 1.1 }, uVig: { value: 0.3 }, uGrain: { value: 0.02 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(w, h) }, uWarm: { value: 0.03 },
     });
+  }
+
+  dispose() {
+    for (const rt of [this.sceneRT, this.dofRT, ...this.bloomRTs]) { rt.depthTexture?.dispose(); rt.dispose(); }
+    for (const m of [this.prefilter, this.down, this.up, this.dofMat, this.final]) m.dispose();
+    this.quad.geometry.dispose();
   }
 
   setSize(w: number, h: number) {

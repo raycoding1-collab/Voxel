@@ -22,6 +22,8 @@ export interface SimOptions {
   H: number;
   /** Skip ambient-life updates (used when fast-forwarding / in tests). */
   headless?: boolean;
+  /** Scale on traffic/pedestrian counts (lighter on phones). Never affects the city. */
+  lifeScale?: number;
 }
 
 /**
@@ -49,8 +51,10 @@ export class Simulation {
   /** Sim seconds since founding. */
   time = 0;
   headless: boolean;
+  lifeScale: number;
 
   constructor(opts: SimOptions) {
+    this.lifeScale = opts.lifeScale ?? 1;
     this.seed = opts.seed;
     this.headless = !!opts.headless;
     this.world = new World(opts.W, opts.D, opts.H);
@@ -111,8 +115,8 @@ export class Simulation {
     const t0 = this.time;
     for (let i = 0; i < n; i++) {
       const t = t0 - seconds + i * SIM_DT;
-      this.traffic.update(t, SIM_DT, this.city.population, 1);
-      this.pedestrians.update(t, SIM_DT, this.city.population, 1);
+      this.traffic.update(t, SIM_DT, this.city.population, this.lifeScale);
+      this.pedestrians.update(t, SIM_DT, this.city.population, this.lifeScale);
       this.boats.update(t, SIM_DT, this.zoning.harbors);
     }
   }
@@ -131,8 +135,8 @@ export class Simulation {
     if (!this.headless) {
       const tod = this.timeOfDay;
       const day = Math.min(1, Math.max(0.18, Math.min((tod - 0.22) / 0.08, (0.92 - tod) / 0.1)));
-      this.traffic.update(t, SIM_DT, this.city.population, day);
-      this.pedestrians.update(t, SIM_DT, this.city.population, day * (1 - this.weather.rain * 0.7));
+      this.traffic.update(t, SIM_DT, this.city.population, day * this.lifeScale);
+      this.pedestrians.update(t, SIM_DT, this.city.population, day * (1 - this.weather.rain * 0.7) * this.lifeScale);
       this.boats.update(t, SIM_DT, this.zoning.harbors);
     }
     if ((this.tick & 31) === 0) this.trees.collect(t);

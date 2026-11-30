@@ -187,10 +187,11 @@ export class Director {
 
   private applyCamera() {
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const dist = this.dist * (this.camera.aspect < 1 ? 1.18 : 1);
     const pos = new THREE.Vector3(
-      this.target.x + Math.cos(this.yaw) * cp * this.dist,
-      this.target.y + sp * this.dist,
-      this.target.z + Math.sin(this.yaw) * cp * this.dist,
+      this.target.x + Math.cos(this.yaw) * cp * dist,
+      this.target.y + sp * dist,
+      this.target.z + Math.sin(this.yaw) * cp * dist,
     );
     // keep clear of terrain and buildings along the last part of the view ray
     const W = this.sim.world;

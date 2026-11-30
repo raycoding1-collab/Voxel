@@ -18,6 +18,7 @@ import { Building } from '../sim/development';
 import { hash3, Rng } from '../core/rng';
 import { PostFX } from './post/composer';
 import { Birds } from './instanced/birds';
+import { Quality, qualityFor } from '../config';
 
 export interface FrameInfo {
   /** Interpolated sim time (seconds). */
@@ -53,7 +54,7 @@ export class CityRenderer {
   readonly birds: Birds;
   readonly particles = new Particles();
   readonly pools = new LightPools();
-  readonly precip = new Precipitation();
+  readonly precip: Precipitation;
   private lastFxTime = -1;
   private emitterCache: Building[] = [];
   private emitterVersion = -1;
@@ -61,7 +62,8 @@ export class CityRenderer {
   readonly post: PostFX;
   /** Adaptive resolution: scale applied to the device pixel ratio. */
   private resScale = 1;
-  private maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  private maxDpr: number;
+  private onResize = () => this.resize();
   private slowFrames = 0;
   private fastFrames = 0;
   adaptive = true;
@@ -72,10 +74,11 @@ export class CityRenderer {
   private fpsAcc = 0;
   private fpsFrames = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly sim: Simulation, cityName = '') {
+  constructor(readonly canvas: HTMLCanvasElement, readonly sim: Simulation, cityName = '', readonly quality: Quality = qualityFor(false)) {
+    this.maxDpr = Math.min(window.devicePixelRatio || 1, quality.maxDpr);
     const W = sim.world.W, D = sim.world.D;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.setPixelRatio(this.maxDpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -106,14 +109,14 @@ export class CityRenderer {
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
+    this.sun.shadow.mapSize.set(quality.shadowMap, quality.shadowMap);
     const ext = Math.max(W, D) * 0.74;
     const sc = this.sun.shadow.camera;
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext;
     sc.near = 1; sc.far = 1400;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
-    this.sun.shadow.radius = 2.5;
+    this.sun.shadow.radius = quality.shadowMap >= 4096 ? 2.5 : 1.6;
     this.sun.target.position.set(W / 2, 0, D / 2);
     this.scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xcfe2f3, 0x6d6a55, 1);
@@ -132,13 +135,18 @@ export class CityRenderer {
     this.scene.add(this.lamps.mesh);
     this.sites = new SiteRenderer(sim.dev.construction);
     this.scene.add(this.sites.group);
+    this.precip = new Precipitation(quality.precip);
     this.life = new LifeRenderer(this.env, sim.traffic, sim.pedestrians, sim.boats);
     this.scene.add(this.life.group);
     this.scene.add(this.particles.mesh, this.pools.mesh, this.precip.mesh);
 
     const dpr = this.renderer.getPixelRatio();
-    this.post = new PostFX(this.renderer, Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr));
-    window.addEventListener('resize', () => this.resize());
+    this.post = new PostFX(this.renderer, Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr), {
+      samples: quality.msaa, bloomLevels: quality.bloomLevels, dofTaps: quality.dofTaps,
+    });
+    window.addEventListener('resize', this.onResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
+    this.resize();
   }
 
   refreshInfoTexture() {
@@ -227,9 +235,30 @@ export class CityRenderer {
     this.precip.mesh.visible = fi.rain > 0.01 || fi.snowfall > 0.01;
   }
 
+  /** Release GPU resources, workers and listeners (used when switching cities in place). */
+  dispose() {
+    window.removeEventListener('resize', this.onResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
+    this.chunks.dispose();
+    this.controls.dispose();
+    this.post.dispose();
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+    });
+    this.sun.shadow.map?.dispose();
+    this.infoTex.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
+    // portrait screens: widen the lens so the diorama still fits across
+    this.camera.fov = w < h ? 32 + 14 * Math.min(1, (h / w - 1) / 1.2) : 32;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.maxDpr * this.resScale);
     this.renderer.setSize(w, h, false);
@@ -243,7 +272,7 @@ export class CityRenderer {
     if (realDt > 1 / 45) { this.slowFrames++; this.fastFrames = 0; }
     else if (realDt < 1 / 70) { this.fastFrames++; this.slowFrames = 0; }
     else { this.slowFrames = Math.max(0, this.slowFrames - 1); this.fastFrames = 0; }
-    if (this.slowFrames > 90 && this.resScale > 0.6) { this.resScale = Math.max(0.6, this.resScale - 0.1); this.slowFrames = 0; this.resize(); }
+    if (this.slowFrames > 90 && this.resScale > this.quality.minResScale) { this.resScale = Math.max(this.quality.minResScale, this.resScale - 0.1); this.slowFrames = 0; this.resize(); }
     else if (this.fastFrames > 240 && this.resScale < 1) { this.resScale = Math.min(1, this.resScale + 0.1); this.fastFrames = 0; this.resize(); }
   }
 
