@@ -116,6 +116,9 @@ export const B = {
   GRAVEL_PATH: def('gravelPath', C.gravel, Mat.GRASS, { aux: 2, flags: R }),
   BRIDGE_STONE: def('bridgeStone', C.bridgeStone, Mat.STONEWORK),
   RAILING: def('railing', C.railing, Mat.RAIL, { shape: Shape.PANEL, flags: F.SOLID | F.CONNECT }),
+  /** Railings with a fixed default orientation when isolated (aux 1 = along x, 2 = along z). */
+  RAILING_X: def('railingX', C.railing, Mat.RAIL, { aux: 1, shape: Shape.PANEL, flags: F.SOLID | F.CONNECT }),
+  RAILING_Z: def('railingZ', C.railing, Mat.RAIL, { aux: 2, shape: Shape.PANEL, flags: F.SOLID | F.CONNECT }),
 
   // walls
   WALL_CREAM: def('wallCream', C.wallCream),
@@ -190,6 +193,9 @@ export const B = {
   CROP_SOIL: def('cropSoil', C.cropSoil, Mat.CROP, { aux: 2, flags: N }),
   HAY: def('hay', C.hay, Mat.SOLID, { shape: Shape.BOX, box: [0.08, 0, 0.08, 0.92, 0.8, 0.92] }),
   SILO: def('silo', C.silo),
+  BARN_WALL: def('barnWall', C.roofBarn, Mat.PLANK),
+  STONE_PATH: def('stonePath', C.pavingDark, Mat.PAVING, { flags: F.SOLID | F.OPAQUE | F.SNOWY | F.ROAD }),
+  POND: def('pond', C.waterShallow, Mat.SOLID, { flags: F.WATER }),
   CRATE: def('crate', C.crate, Mat.PLANK, { shape: Shape.BOX, box: [0.1, 0, 0.1, 0.9, 0.8, 0.9] }),
   SOLAR: def('solar', C.solar, Mat.SOLAR, { shape: Shape.BOX, box: [0.04, 0, 0.04, 0.96, 0.25, 0.96] }),
   GOLD: def('gold', C.gold),

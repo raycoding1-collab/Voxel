@@ -15,7 +15,7 @@ it.skipIf(!process.env.DEVMAP)('dev map', async () => {
   for (let i = 0; i < steps; i++) sim.step();
   const t2 = performance.now();
   const T = sim.tiles;
-  const ch: Record<number, string> = { [Use.FREE]: '.', [Use.ROAD]: '#', [Use.SIDEWALK]: '+', [Use.BRIDGE]: '=', [Use.PLOT]: 'p', [Use.RESERVED]: 'R', [Use.WATER]: '~', [Use.PIER]: 'P' };
+  const ch: Record<number, string> = { [Use.FREE]: '.', [Use.ROAD]: '#', [Use.SIDEWALK]: '+', [Use.BRIDGE]: '=', [Use.PLOT]: 'p', [Use.RESERVED]: 'R', [Use.WATER]: '~', [Use.PIER]: 'P', [Use.CORRIDOR]: 'c' };
   let s = '';
   for (let z = 0; z < 256; z += 2) {
     for (let x = 0; x < 256; x++) {
@@ -31,6 +31,9 @@ it.skipIf(!process.env.DEVMAP)('dev map', async () => {
 segments=${sim.roads.segments.length} len=${sim.roads.totalLength} bridges=${sim.roads.bridges.length} agents(active)=${sim.roads.activeAgents} total agents=${sim.roads.agents.length}
 graph nodes=${g.nodes.length} edges=${g.edges.length} lamps=${sim.roads.lamps.length} R=${sim.city.radius(sim.time).toFixed(1)}
 deadends=${g.nodes.filter((n) => n.edges.length === 1).length}
+plots=${sim.zoning.plots.length} buildings=${sim.dev.buildings.filter((b) => b.alive).length} pop=${sim.city.population} jobs=${sim.city.jobs} maxLevel=${sim.dev.maxLevel()} redev=${sim.dev.redevelopments}
+types=${JSON.stringify(sim.dev.buildings.filter((b) => b.alive).reduce((a: Record<string, number>, b) => { a[b.type] = (a[b.type] ?? 0) + 1; return a; }, {}))}
+kinds=${JSON.stringify(sim.zoning.plots.reduce((a: Record<string, number>, p) => { a[p.kind + ':' + p.ring] = (a[p.kind + ':' + p.ring] ?? 0) + 1; return a; }, {}))}
 `;
   writeFileSync(OUT, info + s);
   console.log(info);

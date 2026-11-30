@@ -8,6 +8,8 @@ import { TileMap } from './tiles';
 import { Placer } from './placer';
 import { City } from './city';
 import { RoadNetwork } from './roads';
+import { Zoning } from './zoning';
+import { Development } from './development';
 
 export interface SimOptions {
   seed: string;
@@ -32,6 +34,8 @@ export class Simulation {
   readonly placer: Placer;
   readonly city: City;
   readonly roads: RoadNetwork;
+  readonly zoning: Zoning;
+  readonly dev: Development;
   plaza: { x0: number; z0: number; x1: number; z1: number } | null = null;
   tick = 0;
   /** Sim seconds since founding. */
@@ -56,6 +60,15 @@ export class Simulation {
     this.roads = new RoadNetwork(this.world, this.tiles, this.placer, this.trees, this.city, this.events, opts.seed);
     const founding = this.roads.found(0);
     this.plaza = founding.plaza;
+    this.zoning = new Zoning(this.tiles, this.roads, this.city, opts.seed);
+    this.dev = new Development(this.world, this.tiles, this.zoning, this.city, this.trees, this.events, opts.seed, opts.H);
+    const pz = founding.plaza;
+    if (pz) {
+      const front = founding.plazaFront;
+      const level = this.tiles.ground[this.tiles.i(f.x, f.z)];
+      const plazaPlot = this.zoning.addPlaza(pz, front, level, 0);
+      this.dev.setPlaza(plazaPlot);
+    }
   }
 
   /** Absolute day counter (fractional), starting at dawn of day 0. */
@@ -85,7 +98,10 @@ export class Simulation {
     this.time = this.tick * SIM_DT;
     const t = this.time;
     this.roads.update(t);
+    if ((this.tick & 3) === 0) this.zoning.update(t);
+    this.dev.update(t);
     this.placer.update(t);
+    this.city.setPopulationRadius(6 + 1.05 * Math.sqrt(this.city.population));
     if ((this.tick & 31) === 0) this.trees.collect(t);
   }
 }

@@ -54,6 +54,7 @@ uniform float uNight;
 uniform float uWindowLit;
 uniform float uSnow;
 uniform float uWet;
+uniform vec3 uSkyTint;
 varying vec3 vCol;
 varying vec3 vWPos;
 varying vec3 vWNrm;
@@ -96,9 +97,10 @@ float bevel = 1.0;
 float snowMask = isTop ? 1.0 : 0.0;
 vec3 warmLight = ${hexVec(0xffc77a)};
 
-if (m == 0) { // plain
-  albedo *= 1.0 + jit * 0.07;
-  bevel = mix(0.9, 1.0, smoothstep(0.0, 0.06, edge));
+if (m == 0) { // plain (plaster / painted walls)
+  float pn = vnoise(vec2(hcoord, vcoord) * 3.1 + cell.y * 0.37) - 0.5;
+  albedo *= 1.0 + jit * 0.045 + pn * 0.035;
+  bevel = mix(0.95, 1.0, smoothstep(0.0, 0.035, edge));
 } else if (m == 18) { // grass / sand / gravel
   vec2 g = floor(vec2(vWPos.x, vWPos.z) * 4.0);
   float n = hash12(g) - 0.5;
@@ -122,7 +124,7 @@ if (m == 0) { // plain
     if (glass) {
       bool mull = abs(fu - 0.5) < 0.035 || abs(fv - 0.62) < 0.03;
       float refl = smoothstep(0.1, 0.9, fv) * 0.5 + 0.15 * hash13(cell + 3.0);
-      albedo = mull ? frame : base * (0.55 + refl);
+      albedo = mull ? frame : mix(base * (0.55 + refl), uSkyTint, 0.22 + 0.25 * fv);
       rough = 0.25;
       float lit = step(hash13(cell * 1.7 + floor(cell.y / 3.0)), uWindowLit);
       float flick = 0.85 + 0.3 * hash13(cell + 11.0);
@@ -140,7 +142,7 @@ if (m == 0) { // plain
     bool spandrel = fv < 0.07;
     float pane = hash13(vec3(cell.x, floor(cell.y), cell.z) + 5.0);
     float refl = 0.65 + 0.35 * smoothstep(0.0, 1.0, fv) + (pane - 0.5) * 0.18;
-    albedo = base * refl;
+    albedo = mix(base * refl, uSkyTint, 0.18 + 0.12 * fv);
     rough = 0.18;
     metal = 0.25;
     if (mull || spandrel) { albedo = ${hexVec(C.metalDark)}; rough = 0.5; metal = 0.0; }

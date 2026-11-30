@@ -11,6 +11,8 @@ export const Use = {
   RESERVED: 5,
   WATER: 6,
   PIER: 7,
+  /** Reserved for a planned road (branch corridor). Roads may use it, zoning may not. */
+  CORRIDOR: 8,
 } as const;
 
 /** 2D logical layers the city reasons over. Voxels are derived from these. */

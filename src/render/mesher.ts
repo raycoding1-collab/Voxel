@@ -243,18 +243,25 @@ export class Mesher {
             const cxn = conn(p - 1), cxp = conn(p + 1), czn = conn(p - P), czp = conn(p + P);
             const t0 = 0.45, t1 = 0.55;
             let any = false;
-            if (cxn) { this.emitBox(vox, p, a, x, y, z, 0, 0, t0, 0.5, ht, t1); any = true; }
-            if (cxp) { this.emitBox(vox, p, a, x, y, z, 0.5, 0, t0, 1, ht, t1); any = true; }
-            if (czn) { this.emitBox(vox, p, a, x, y, z, t0, 0, 0, t1, ht, 0.5); any = true; }
-            if (czp) { this.emitBox(vox, p, a, x, y, z, t0, 0, 0.5, t1, ht, 1); any = true; }
-            if (!any) this.emitBox(vox, p, a, x, y, z, 0, 0, t0, 1, ht, t1);
+            if (cxn) { this.emitBox(vox, p, a, x, y, z, 0, 0, t0, 0.5, ht, t1, 2); any = true; }
+            if (cxp) { this.emitBox(vox, p, a, x, y, z, 0.5, 0, t0, 1, ht, t1, 2); any = true; }
+            if (czn) { this.emitBox(vox, p, a, x, y, z, t0, 0, 0, t1, ht, 0.5, 2); any = true; }
+            if (czp) { this.emitBox(vox, p, a, x, y, z, t0, 0, 0.5, t1, ht, 1, 2); any = true; }
+            if (!any) {
+              if (BLOCK_AUX[a] === 2) this.emitBox(vox, p, a, x, y, z, t0, 0, 0, t1, ht, 1, 2);
+              else this.emitBox(vox, p, a, x, y, z, 0, 0, t0, 1, ht, t1, 2);
+            } else if (BLOCK_AUX[a] === 1 && !cxn && !cxp) {
+              this.emitBox(vox, p, a, x, y, z, 0, 0, t0, 1, ht, t1, 2);
+            } else if (BLOCK_AUX[a] === 2 && !czn && !czp) {
+              this.emitBox(vox, p, a, x, y, z, t0, 0, 0, t1, ht, 1, 2);
+            }
             this.emitBox(vox, p, a, x, y, z, 0.4, 0, 0.4, 0.6, ht + 0.08, 0.6);
           }
         }
   }
 
   private emitBox(vox: Uint8Array, p: number, block: number, x: number, y: number, z: number,
-    x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, kind = 1) {
     const P = this.P;
     const r = BLOCK_RGB[block * 3], g = BLOCK_RGB[block * 3 + 1], b = BLOCK_RGB[block * 3 + 2];
     const mat = BLOCK_MAT[block], aux = BLOCK_AUX[block];
@@ -277,7 +284,7 @@ export class Mesher {
         this.pos.push(vs[k * 3]); this.pos.push(vy); this.pos.push(vs[k * 3 + 2]);
         this.nrm.push(nx * 127); this.nrm.push(ny * 127); this.nrm.push(nz * 127);
         this.col.push(r); this.col.push(g); this.col.push(b);
-        this.dat.push(vy <= Y0 + 0.001 && ny === 0 ? 2 : 3); this.dat.push(mat); this.dat.push(aux); this.dat.push(1);
+        this.dat.push(vy <= Y0 + 0.001 && ny === 0 ? 2 : 3); this.dat.push(mat); this.dat.push(aux); this.dat.push(kind);
       }
       const o = this.vcount;
       this.idx.ensure(6);

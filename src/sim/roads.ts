@@ -38,6 +38,8 @@ export interface Segment {
   /** Junction on the parent this segment branched from. */
   parent?: { seg: number; s: number };
   rows: number;
+  /** +1 growing toward hi, −1 toward lo, 0 settled. */
+  growing: number;
 }
 
 interface Agent {
@@ -57,6 +59,7 @@ interface Agent {
   bridgeLeft: number;
   bridgeIdx: number;
   deckH: number;
+  corridor: number[];
 }
 
 export interface Lamp {
@@ -119,7 +122,7 @@ export class RoadNetwork {
    * Lay the main avenue: starts by the water and grows inland through the
    * founding point. Returns the start position and the plaza rectangle.
    */
-  found(now: number): { sx: number; sz: number; dir: number; plaza: { x0: number; z0: number; x1: number; z1: number } } {
+  found(now: number): { sx: number; sz: number; dir: number; plaza: { x0: number; z0: number; x1: number; z1: number } | null; plazaFront: number } {
     const f = this.tiles.terrain.founding;
     const T = this.tiles;
     // nearest water along the 4 axes
@@ -135,28 +138,48 @@ export class RoadNetwork {
     const inland = (wd + 2) % 4;
     const back = Math.max(2, wdist - 5);
     const sx = f.x + DX[wd] * back, sz = f.z + DZ[wd] * back;
-    // plaza on one side of the avenue, centred on the founding point
-    const side = this.rng.chance(0.5) ? 1 : -1;
-    const pd = (inland + (side > 0 ? 1 : 3)) % 4; // perpendicular direction toward plaza
+    // plaza beside the avenue, near the founding point, never touching water
     const hw = HALF_WIDTH[RoadClass.AVENUE];
     const size = 17;
     const near = hw + 1;
-    const cxp = f.x + DX[pd] * (near + size / 2), czp = f.z + DZ[pd] * (near + size / 2);
-    const plaza = {
-      x0: Math.round(cxp - size / 2), z0: Math.round(czp - size / 2),
-      x1: Math.round(cxp - size / 2) + size - 1, z1: Math.round(czp - size / 2) + size - 1,
-    };
+    let plaza = { x0: 0, z0: 0, x1: 0, z1: 0 };
+    let pd = (inland + 1) % 4;
+    let found = false;
+    const sides = this.rng.chance(0.5) ? [1, 3] : [3, 1];
+    for (let shift = 0; shift <= 30 && !found; shift += 2) {
+      for (const sd of sides) {
+        const d = (inland + sd) % 4;
+        const ccx = f.x + DX[inland] * shift + DX[d] * (near + size / 2);
+        const ccz = f.z + DZ[inland] * shift + DZ[d] * (near + size / 2);
+        const r = {
+          x0: Math.round(ccx - size / 2), z0: Math.round(ccz - size / 2),
+          x1: Math.round(ccx - size / 2) + size - 1, z1: Math.round(ccz - size / 2) + size - 1,
+        };
+        let ok = true;
+        for (let z = r.z0 - 2; z <= r.z1 + 2 && ok; z++)
+          for (let x = r.x0 - 2; x <= r.x1 + 2; x++) {
+            if (!T.inside(x, z, 2) || T.water[T.i(x, z)]) { ok = false; break; }
+          }
+        if (ok) { plaza = r; pd = d; found = true; break; }
+      }
+    }
     for (let z = plaza.z0; z <= plaza.z1; z++)
       for (let x = plaza.x0; x <= plaza.x1; x++)
-        if (T.inside(x, z) && T.use[T.i(x, z)] === Use.FREE) T.use[T.i(x, z)] = Use.RESERVED;
+        if (found && T.inside(x, z) && T.use[T.i(x, z)] === Use.FREE) T.use[T.i(x, z)] = Use.RESERVED;
     const rh = T.ground[T.i(sx, sz)];
     this.spawn(sx - DX[inland], sz - DZ[inland], inland, RoadClass.AVENUE, rh, now + 1.5, 400, true);
+    // later that first day: the avenue pushes the other way, over the water (first bridge)
+    if (wdist < 30) {
+      const b = this.spawn(sx, sz, wd, RoadClass.AVENUE, rh, now + 150, 60);
+      b.sinceBranch = 0;
+      this.reserveCorridor(b, wdist + 2);
+    }
     this.events.emit({ type: 'founded', time: now, x: sx, y: rh, z: sz, size: 1 });
-    return { sx, sz, dir: inland, plaza };
+    return { sx, sz, dir: inland, plaza: found ? plaza : null, plazaFront: (pd + 2) % 4 };
   }
 
   private newSegment(axis: 0 | 1, c: number, s: number, cls: number, now: number): Segment {
-    const seg: Segment = { id: this.segments.length, axis, c, lo: s, hi: s, cls, junctions: [], bridge: false, born: now, rows: 0 };
+    const seg: Segment = { id: this.segments.length, axis, c, lo: s, hi: s, cls, junctions: [], bridge: false, born: now, rows: 0, growing: 0 };
     this.segments.push(seg);
     this.version++;
     return seg;
@@ -169,7 +192,9 @@ export class RoadNetwork {
     const a: Agent = {
       seg: seg.id, x, z, dir, cls, rh, sinceStep: 4, sinceBranch: first ? 6 : 0, sinceNode: 0,
       spacing: this.pickSpacing(x, z, axis), energy, nextAt: at, state: 'grow', bridgeLeft: 0, bridgeIdx: 0, deckH: 0,
+      corridor: [],
     };
+    seg.growing = DX[dir] + DZ[dir];
     this.agents.push(a);
     this.events.emit({ type: 'roadStart', time: at, x, y: rh, z, size: cls === 0 ? 3 : 1 });
     return a;
@@ -177,6 +202,28 @@ export class RoadNetwork {
 
   /** City blocks are rectangles: spacing along one axis is longer than the other. */
   private longAxis = -1;
+  /** Reserve the first rows of a planned road so zoning leaves room for it. */
+  private reserveCorridor(a: Agent, rows: number) {
+    const T = this.tiles;
+    const hw = HALF_WIDTH[a.cls];
+    const pd = (a.dir + 1) % 4;
+    for (let r = 1; r <= rows; r++) {
+      const cx = a.x + DX[a.dir] * r, cz = a.z + DZ[a.dir] * r;
+      for (let k = -hw; k <= hw; k++) {
+        const x = cx + DX[pd] * k, z = cz + DZ[pd] * k;
+        if (!T.inside(x, z)) continue;
+        const i = T.i(x, z);
+        if (T.use[i] === Use.FREE && !T.water[i]) { T.use[i] = Use.CORRIDOR; a.corridor.push(i); }
+      }
+    }
+  }
+
+  private releaseCorridor(a: Agent) {
+    const T = this.tiles;
+    for (const i of a.corridor) if (T.use[i] === Use.CORRIDOR) T.use[i] = Use.FREE;
+    a.corridor.length = 0;
+  }
+
   private pickSpacing(x: number, z: number, axis = 0) {
     if (this.longAxis < 0) this.longAxis = this.rng.int(0, 1);
     const d = this.city.dist(x, z) / (this.tiles.W * 0.45);
@@ -195,7 +242,7 @@ export class RoadNetwork {
       if (a.state === 'dead' || now < a.nextAt) continue;
       if (a.state === 'wait') {
         const nx = a.x + DX[a.dir], nz = a.z + DZ[a.dir];
-        if (this.city.dist(nx, nz) < R - 1 && active < maxActive) { a.state = 'grow'; active++; }
+        if (this.city.dist(nx, nz) < R - 1 && active < maxActive) { a.state = 'grow'; this.segments[a.seg].growing = DX[a.dir] + DZ[a.dir]; active++; }
         else { a.nextAt = now + 1.5 + this.rng.float(); continue; }
       }
       const early = now < 40 ? 0.55 : 1;
@@ -257,6 +304,7 @@ export class RoadNetwork {
       const energy = cls === RoadClass.LANE ? this.rng.int(30, 80) : this.rng.int(24, 60);
       const b = this.spawn(cx, cz, bdir, cls, rh, now + 0.2, energy);
       b.x = startX; b.z = startZ;
+      this.reserveCorridor(b, Math.min(b.energy, Math.round(b.spacing * 1.2)));
       const bs = this.segments[b.seg];
       bs.junctions.push({ s: this.alongOf(bs.axis, cx, cz), hw, side: 0 });
       bs.parent = { seg: seg.id, s };
@@ -277,12 +325,13 @@ export class RoadNetwork {
       return;
     }
     if (!T.inside(nx, nz, hw + 3)) return this.finish(a, now);
-    if (this.city.dist(nx, nz) > R) { a.state = 'wait'; a.nextAt = now + 2; return; }
+    if (this.city.dist(nx, nz) > R) { a.state = 'wait'; seg.growing = 0; a.nextAt = now + 2; return; }
     if (a.energy <= 0) {
       // close a loop with a road just ahead, otherwise pause and resume later
       if (this.roadAhead(a, 14) < 0) {
         a.energy = a.cls === RoadClass.AVENUE ? this.rng.int(40, 90) : this.rng.int(20, 50);
         a.state = 'wait';
+        seg.growing = 0;
         a.nextAt = now + this.rng.range(12, 50);
         return;
       }
@@ -313,6 +362,7 @@ export class RoadNetwork {
     if (a.sinceBranch >= a.spacing) this.tryBranch(a, seg, nx, nz, s, now);
 
     this.placeRow(seg, s, rh, now, false);
+    if ((seg.rows & 3) === 0) this.reserveCorridor({ ...a, x: nx, z: nz, corridor: a.corridor } as Agent, 6);
     seg.lo = Math.min(seg.lo, s);
     seg.hi = Math.max(seg.hi, s);
     seg.rows++;
@@ -337,7 +387,7 @@ export class RoadNetwork {
       if (u === Use.ROAD || u === Use.SIDEWALK) { roadCount++; roadSeg = T.edge[i]; continue; }
       if (u === Use.BRIDGE) { blocked = true; continue; }
       if (u === Use.WATER || T.water[i]) { water = true; continue; }
-      if (u !== Use.FREE) { blocked = true; continue; }
+      if (u !== Use.FREE && u !== Use.CORRIDOR) { blocked = true; continue; }
       const g = T.ground[i];
       minG = Math.min(minG, g); maxG = Math.max(maxG, g); sumG += g; n++;
     }
@@ -347,10 +397,7 @@ export class RoadNetwork {
       if (roadCount === 2 * hw + 1 && other && other.axis !== seg.axis) return { kind: 'road' as const, seg: other, minG, maxG, target: 0 };
       return { kind: 'blocked' as const, minG, maxG, target: 0 };
     }
-    if (water) {
-      const ci = T.i(nx, nz);
-      return { kind: T.water[ci] ? ('water' as const) : ('blocked' as const), minG, maxG, target: 0 };
-    }
+    if (water) return { kind: 'water' as const, minG, maxG, target: 0 };
     if (blocked) return { kind: 'blocked' as const, minG, maxG, target: 0 };
     // parallel-road clearance on both flanks
     const gap = 9;
@@ -383,7 +430,7 @@ export class RoadNetwork {
         const o = this.segments[T.edge[i]];
         return o && o.axis !== seg.axis ? k : -1;
       }
-      if (u !== Use.FREE) return -1;
+      if (u !== Use.FREE && u !== Use.CORRIDOR) return -1;
     }
     return -1;
   }
@@ -426,7 +473,7 @@ export class RoadNetwork {
       a.sinceNode = 0;
       a.sinceStep = 0;
     } else {
-      a.state = 'dead';
+      this.kill(a);
     }
   }
 
@@ -441,7 +488,7 @@ export class RoadNetwork {
       for (let k = -hw - 1; k <= hw + 1; k++) {
         const tx = cx + DX[pd] * k, tz = cz + DZ[pd] * k;
         const i = T.i(tx, tz);
-        if (T.use[i] !== Use.FREE || T.water[i]) return false;
+        if ((T.use[i] !== Use.FREE && T.use[i] !== Use.CORRIDOR) || T.water[i]) return false;
       }
       const g = T.ground[T.i(cx, cz)];
       if (Math.abs(g - prevG) > 2) return false;
@@ -475,6 +522,7 @@ export class RoadNetwork {
       const energy = cls === RoadClass.AVENUE ? this.rng.int(60, 140) : cls === RoadClass.LANE ? this.rng.int(30, 90) : this.rng.int(26, 64);
       const b = this.spawn(nx, nz, bdir, cls, a.rh, now + 0.3 + this.rng.float() * 0.6, energy);
       b.x = startX; b.z = startZ; // first row placed beyond our sidewalk
+      this.reserveCorridor(b, Math.min(b.energy, Math.round(b.spacing * 1.2)));
       const bs = this.segments[b.seg];
       bs.junctions.push({ s: this.alongOf(bs.axis, nx, nz), hw, side: 0 });
       bs.parent = { seg: seg.id, s };
@@ -506,10 +554,11 @@ export class RoadNetwork {
         this.repaintRows(seg, s - hw - 2, s, now);
         const b = this.spawn(a.x, a.z, nd, a.cls, a.rh, now + 0.2, a.energy);
         b.x = sx; b.z = sz;
+        this.reserveCorridor(b, 10);
         const bs = this.segments[b.seg];
         bs.junctions.push({ s: this.alongOf(bs.axis, a.x, a.z), hw, side: 0 });
         b.sinceBranch = Math.floor(b.spacing / 2);
-        a.state = 'dead';
+        this.kill(a);
         // fill the corner box beyond our last row
         for (let r = 1; r <= hw; r++) this.placeRow(seg, s + r * (DX[a.dir] + DZ[a.dir]), a.rh, now + 0.1 * r, false, r === hw);
         return;
@@ -518,9 +567,15 @@ export class RoadNetwork {
     this.finish(a, now);
   }
 
+  private kill(a: Agent) {
+    a.state = 'dead';
+    this.releaseCorridor(a);
+    this.segments[a.seg].growing = 0;
+  }
+
   private finish(a: Agent, now: number) {
     const seg = this.segments[a.seg];
-    a.state = 'dead';
+    this.kill(a);
     if (seg.rows === 0 && seg.parent) {
       // stillborn branch: close the parent's sidewalk again
       const p = this.segments[seg.parent.seg];
@@ -570,7 +625,7 @@ export class RoadNetwork {
       const [x, z] = this.tileAt(seg, s, k);
       if (!T.inside(x, z)) continue;
       const i = T.i(x, z);
-      if (T.use[i] !== Use.FREE) continue;
+      if (T.use[i] !== Use.FREE && T.use[i] !== Use.CORRIDOR) continue;
       T.use[i] = HAS_SIDEWALK[seg.cls] && Math.abs(k) === hw ? Use.SIDEWALK : Use.ROAD;
       T.edge[i] = seg.id;
       this.trees.removeAtTile(x, z, now);
@@ -651,7 +706,7 @@ export class RoadNetwork {
       for (let k = -hw - 1; k <= hw + 1; k++) {
         const i = T.i(cx + DX[pd] * k, cz + DZ[pd] * k);
         const u = T.use[i];
-        if (u !== Use.FREE && u !== Use.WATER) return false;
+        if (u !== Use.FREE && u !== Use.WATER && u !== Use.CORRIDOR) return false;
         if (T.water[i]) allLand = false;
       }
       if (allLand) { land = r; break; }
@@ -659,13 +714,12 @@ export class RoadNetwork {
     if (land < 3) return false;
     const mx = a.x + DX[a.dir] * (land >> 1), mz = a.z + DZ[a.dir] * (land >> 1);
     for (const b of this.bridges) if (Math.hypot(b.x - mx, b.z - mz) < 34) return false;
-    const deckH = Math.max(a.rh, this.WL + 2);
     // landing must be reachable and clear
     const lx = a.x + DX[a.dir] * (land - 1), lz = a.z + DZ[a.dir] * (land - 1);
-    if (!this.clearAhead(lx, lz, a.dir, a.cls, 4)) return false;
+    if (!this.clearAhead(lx, lz, a.dir, a.cls, 3)) return false;
     const lg = T.ground[T.i(lx + DX[a.dir], lz + DZ[a.dir])];
-    if (lg > deckH + 1 || lg < deckH - 3) return false;
-    if (deckH - a.rh > 2) return false;
+    const deckH = Math.min(a.rh + 2, Math.max(a.rh, this.WL + 2, lg - 1));
+    if (lg > deckH + 3 || lg < deckH - 4) return false;
     a.state = 'bridge';
     a.bridgeLeft = land - 1;
     a.bridgeIdx = 0;
@@ -736,7 +790,7 @@ export class RoadNetwork {
     a.bridgeLeft--;
     if (a.bridgeLeft <= 0) {
       // hand off to a fresh segment on the far bank so it can branch/infill normally
-      a.state = 'dead';
+      this.kill(a);
       const b = this.spawn(a.x, a.z, a.dir, a.cls, deck, now + 0.3, a.cls === RoadClass.AVENUE ? 80 : 40);
       b.sinceStep = 0;
       b.sinceBranch = Math.floor(b.spacing * 0.6);

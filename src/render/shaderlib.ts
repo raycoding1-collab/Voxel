@@ -1,3 +1,4 @@
+import { Color } from 'three';
 /** Shared GLSL snippets. */
 export const GLSL_HASH = /* glsl */ `
 float hash13(vec3 p3) {
@@ -31,6 +32,7 @@ export interface EnvUniforms {
   uWet: { value: number };
   uWind: { value: number };
   uSeason: { value: number };
+  uSkyTint: { value: import('three').Color };
 }
 
 export function createEnvUniforms(): EnvUniforms {
@@ -43,5 +45,6 @@ export function createEnvUniforms(): EnvUniforms {
     uWet: { value: 0 },
     uWind: { value: 0.3 },
     uSeason: { value: 0 },
+    uSkyTint: { value: new Color(0.6, 0.72, 0.85) },
   };
 }

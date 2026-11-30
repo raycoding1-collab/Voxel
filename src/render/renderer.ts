@@ -146,6 +146,7 @@ export class CityRenderer {
     const sunVis = dn.isMoon ? 0.15 : Math.min(1, dn.sunIntensity / 2);
     this.sky.update(this.camera, dn.bgTop, dn.bgBot, dn.night, dn.sunDir, dn.sunColor, sunVis);
     (this.waterMat.userData.extra.uSkyRefl.value as THREE.Color).copy(dn.sky).lerp(dn.bgTop, 0.4);
+    env.uSkyTint.value.copy(dn.sky).lerp(dn.bgTop, 0.5).multiplyScalar(0.55 + 0.45 * (1 - dn.night));
 
     this.chunks.update(t0);
     this.falling.update(fi.time);
