@@ -12,8 +12,9 @@ const hexVec = (h: number) => {
  * Every merged greedy quad is re-subdivided into voxel cells in the fragment
  * shader (floor(worldPos)), so merged faces still read as individual blocks.
  */
-export function createVoxelMaterial(env: EnvUniforms): THREE.MeshStandardMaterial {
+export function createVoxelMaterial(env: EnvUniforms, opts: { instanced?: boolean } = {}): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.0 });
+  const inst = !!opts.instanced;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, env);
     shader.vertexShader = shader.vertexShader
@@ -22,6 +23,7 @@ export function createVoxelMaterial(env: EnvUniforms): THREE.MeshStandardMateria
         `#include <common>
 attribute vec3 aColor;
 attribute vec4 aData;
+${inst ? 'attribute vec3 iCell;' : ''}
 varying vec3 vCol;
 varying vec3 vWPos;
 varying vec3 vWNrm;
@@ -39,7 +41,7 @@ vMat = aData.y;
 vAux = aData.z;
 vKind = aData.w;
 vWNrm = normal;
-vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+${inst ? 'vWPos = iCell + transformed;' : 'vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'}`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -343,6 +345,6 @@ totalEmissiveRadiance += emit;`,
 reflectedLight.indirectDiffuse *= mix(0.7, 1.0, ao);`,
       );
   };
-  mat.customProgramCacheKey = () => 'voxel-v1';
+  mat.customProgramCacheKey = () => (inst ? 'voxel-inst-v1' : 'voxel-v1');
   return mat;
 }

@@ -25,7 +25,7 @@ export const C = {
   topsoil: 0x6e5038,
 
   // infrastructure
-  asphalt: 0x4f5157,
+  asphalt: 0x5b5d63,
   asphaltLight: 0x5c5e64,
   lineWhite: 0xece8dc,
   lineYellow: 0xe5bd52,

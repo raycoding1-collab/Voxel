@@ -10,6 +10,8 @@ export interface Config {
   tod: number | null;
   /** Dev: disable auto camera. */
   noDirector: boolean;
+  /** Dev: after warping, keep in-flight blocks and pause (to inspect animations). */
+  freeze: boolean;
 }
 
 export const SIM_HZ = 20;
@@ -37,5 +39,6 @@ export function readConfig(search: string): Config {
     debug: p.has('debug'),
     tod: tod !== null && Number.isFinite(tod) ? tod : null,
     noDirector: p.has('nodirector'),
+    freeze: p.has('freeze'),
   };
 }

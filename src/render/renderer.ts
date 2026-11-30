@@ -9,6 +9,8 @@ import { Sky } from './sky';
 import { createDayNightState, evalDayNight, DayNightState } from './daynight';
 import { TreeRenderer } from './instanced/trees';
 import { createPlinth } from './plinth';
+import { FallingRenderer } from './instanced/falling';
+import { LampRenderer } from './instanced/lamps';
 
 export interface FrameInfo {
   /** Interpolated sim time (seconds). */
@@ -32,6 +34,8 @@ export class CityRenderer {
   readonly hemi: THREE.HemisphereLight;
   readonly sky = new Sky();
   readonly trees: TreeRenderer;
+  readonly falling: FallingRenderer;
+  readonly lamps: LampRenderer;
   readonly dn: DayNightState = createDayNightState();
   readonly infoTex: THREE.DataTexture;
   private waterMat: THREE.MeshStandardMaterial;
@@ -90,6 +94,10 @@ export class CityRenderer {
     this.trees = new TreeRenderer(this.env, sim.trees);
     this.scene.add(this.trees.group);
     this.scene.add(createPlinth(W, D));
+    this.falling = new FallingRenderer(this.env, sim.placer, sim.world, this.chunks);
+    this.scene.add(this.falling.mesh);
+    this.lamps = new LampRenderer(this.env, sim.roads);
+    this.scene.add(this.lamps.mesh);
 
     window.addEventListener('resize', () => this.resize());
   }
@@ -140,7 +148,9 @@ export class CityRenderer {
     (this.waterMat.userData.extra.uSkyRefl.value as THREE.Color).copy(dn.sky).lerp(dn.bgTop, 0.4);
 
     this.chunks.update(t0);
+    this.falling.update(fi.time);
     this.trees.update(fi.time, fi.season);
+    this.lamps.update(fi.time);
     this.controls.update();
 
     const r0 = performance.now();

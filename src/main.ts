@@ -18,11 +18,15 @@ const sim = new Simulation({ seed: cfg.seed, W: cfg.W, D: cfg.D, H: cfg.H });
 if (cfg.warp > 0) {
   const steps = Math.round(cfg.warp / SIM_DT);
   sim.headless = true;
+  sim.world.trackCommits = cfg.freeze;
   for (let i = 0; i < steps; i++) sim.step();
+  if (!cfg.freeze) sim.placer.flush();
+  sim.world.trackCommits = true;
   sim.headless = false;
 }
 const view = new CityRenderer(canvas, sim);
 const clock = new FixedClock();
+if (cfg.freeze) clock.paused = true;
 
 let last = performance.now();
 let simMs = 0;
@@ -44,7 +48,11 @@ requestAnimationFrame(loop);
   sim, view, clock, cfg,
   get simMs() { return simMs; },
   debugInfo() {
-    return { trees: sim.trees.count, feature: sim.terrain.feature, founding: sim.terrain.founding, day: sim.day, tod: sim.timeOfDay.toFixed(3) };
+    return {
+      trees: sim.trees.count, feature: sim.terrain.feature, founding: sim.terrain.founding, day: sim.day, tod: sim.timeOfDay.toFixed(3),
+      segments: sim.roads.segments.length, roadLen: sim.roads.totalLength, agents: sim.roads.activeAgents, bridges: sim.roads.bridges.length,
+      inflight: sim.placer.count, radius: sim.city.radius(sim.time).toFixed(1),
+    };
   },
   get ready() { return !view.chunks.busy && view.chunks.stats.meshesBuilt > 0; },
   setCamera(px: number, py: number, pz: number, tx: number, ty: number, tz: number) {

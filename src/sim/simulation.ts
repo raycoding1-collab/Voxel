@@ -4,6 +4,10 @@ import { Rng } from '../core/rng';
 import { EventBus } from '../core/events';
 import { SIM_DT, DAY_LENGTH, DAYS_PER_YEAR, START_TIME_OF_DAY } from '../config';
 import { TreeSystem } from './life/trees';
+import { TileMap } from './tiles';
+import { Placer } from './placer';
+import { City } from './city';
+import { RoadNetwork } from './roads';
 
 export interface SimOptions {
   seed: string;
@@ -24,6 +28,11 @@ export class Simulation {
   readonly terrain: Terrain;
   readonly events = new EventBus();
   readonly trees: TreeSystem;
+  readonly tiles: TileMap;
+  readonly placer: Placer;
+  readonly city: City;
+  readonly roads: RoadNetwork;
+  plaza: { x0: number; z0: number; x1: number; z1: number } | null = null;
   tick = 0;
   /** Sim seconds since founding. */
   time = 0;
@@ -40,6 +49,13 @@ export class Simulation {
       const y = this.terrain.height[t.x + opts.W * t.z] + 1;
       this.trees.add(t.x + 0.5, y, t.z + 0.5, t.type, rng.int(0, 2), t.scale, -1000, 0, rng.float());
     }
+    this.tiles = new TileMap(this.world, this.terrain);
+    this.placer = new Placer(this.world);
+    const f = this.terrain.founding;
+    this.city = new City(f.x, f.z, opts.W);
+    this.roads = new RoadNetwork(this.world, this.tiles, this.placer, this.trees, this.city, this.events, opts.seed);
+    const founding = this.roads.found(0);
+    this.plaza = founding.plaza;
   }
 
   /** Absolute day counter (fractional), starting at dawn of day 0. */
@@ -67,6 +83,9 @@ export class Simulation {
   step() {
     this.tick++;
     this.time = this.tick * SIM_DT;
-    if ((this.tick & 31) === 0) this.trees.collect(this.time);
+    const t = this.time;
+    this.roads.update(t);
+    this.placer.update(t);
+    if ((this.tick & 31) === 0) this.trees.collect(t);
   }
 }
